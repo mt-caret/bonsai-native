@@ -248,7 +248,7 @@ module App : sig
     val create
       :  ?optimize:bool
       -> time_source:Bonsai.Time_source.t
-      -> (Bonsai.graph -> node Bonsai.t)
+      -> (Bonsai.graph @ local -> node Bonsai.t)
       -> t
 
     val flush_and_render : t -> unit
