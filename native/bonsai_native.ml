@@ -26,6 +26,7 @@ type node =
   | Text of string
   | Button of
       { title : string
+      ; is_enabled : bool
       ; on_click : unit Effect.t
       }
   | Text_field of
@@ -68,7 +69,7 @@ and modifier =
       }
 
 let text value = Text value
-let button title ~on_click = Button { title; on_click }
+let button ?(is_enabled = true) title ~on_click = Button { title; is_enabled; on_click }
 
 let text_field ?placeholder ~text ~on_change () =
   Text_field { text; placeholder; on_change }
@@ -167,12 +168,13 @@ module Bridge = struct
       match node with
       | Text value ->
         object_ [ field "type" (string "text"); field "text" (string value); modifier_field ]
-      | Button { title; on_click } ->
-        let event_id = register (Click on_click) in
+      | Button { title; is_enabled; on_click } ->
+        let event_id = if is_enabled then Some (register (Click on_click)) else None in
         object_
           [ field "type" (string "button")
           ; field "text" (string title)
-          ; field "eventId" (Int.to_string event_id)
+          ; field "enabled" (bool is_enabled)
+          ; field "eventId" (Option.value_map event_id ~default:"null" ~f:Int.to_string)
           ; modifier_field
           ]
       | Text_field { text; placeholder; on_change } ->
@@ -275,7 +277,7 @@ module Bridge = struct
               (Option.value_map
                  on_dismiss
                  ~default:"null"
-                 ~f:(fun effect -> register (Click effect) |> Int.to_string))
+                 ~f:(fun eff -> register (Click eff) |> Int.to_string))
           ]
     in
     { json = render_node node; schedule_event; handlers }
@@ -283,50 +285,89 @@ module Bridge = struct
 
   let dispatch_click t id =
     match Hashtbl.find t.handlers id with
-    | Some (Click effect) -> t.schedule_event effect
+    | Some (Click eff) -> t.schedule_event eff
     | Some (Change _) | None -> ()
   ;;
 
   let dispatch_change t id ~text =
     match Hashtbl.find t.handlers id with
-    | Some (Change effect) -> t.schedule_event (effect text)
+    | Some (Change eff) -> t.schedule_event (eff text)
     | Some (Click _) | None -> ()
   ;;
 end
 
-module App = struct
-  type t =
-    { driver : node Bonsai_driver.t
-    ; mutable bridge : Bridge.t option
+module App_driver = struct
+  type ('result, 'rendered) t =
+    { driver : 'result Bonsai_driver.t
+    ; mutable rendered : 'rendered option
+    ; render : schedule_event:(unit Effect.t -> unit) -> 'result -> 'rendered
+    ; update :
+        'rendered -> schedule_event:(unit Effect.t -> unit) -> 'result -> 'rendered
     }
 
-  let create ?optimize ~time_source component =
+  let create ?optimize ~time_source component ~render ~update =
     let instrumentation = Bonsai_driver.Instrumentation.default_for_test_handles () in
     let driver = Bonsai_driver.create ?optimize ~instrumentation ~time_source component in
-    { driver; bridge = None }
+    { driver; rendered = None; render; update }
   ;;
+
+  let render_current_result t ~schedule_event =
+    let result = Bonsai_driver.result t.driver in
+    t.rendered
+    <- Some
+         (match t.rendered with
+          | None -> t.render ~schedule_event result
+          | Some rendered -> t.update rendered ~schedule_event result)
+  ;;
+
+  let rendered t = t.rendered
+  let schedule_event t event = Bonsai_driver.schedule_event t.driver event
 
   let flush t =
     Bonsai_driver.flush t.driver;
-    let node = Bonsai_driver.result t.driver in
-    t.bridge
-    <- Some
-         (Bridge.render
-            ~schedule_event:(fun event -> Bonsai_driver.schedule_event t.driver event)
-            node);
+    render_current_result t ~schedule_event:(schedule_event t);
     Bonsai_driver.trigger_lifecycles t.driver
   ;;
 
+  let rec flush_and_render t =
+    Bonsai_driver.flush t.driver;
+    render_current_result t ~schedule_event:(schedule_event_and_render t);
+    Bonsai_driver.trigger_lifecycles t.driver;
+    Bonsai_driver.flush t.driver;
+    render_current_result t ~schedule_event:(schedule_event_and_render t)
+
+  and schedule_event_and_render t event =
+    Effect.Expert.eval
+      event
+      ~on_exn:(fun exn -> Exn.reraise exn "Unhandled exception raised in effect")
+      ~f:(fun () -> flush_and_render t)
+  ;;
+end
+
+module App = struct
+  type t = (node, Bridge.t) App_driver.t
+
+  let create ?optimize ~time_source component =
+    App_driver.create
+      ?optimize
+      ~time_source
+      component
+      ~render:(fun ~schedule_event node -> Bridge.render ~schedule_event node)
+      ~update:(fun _bridge ~schedule_event node -> Bridge.render ~schedule_event node)
+  ;;
+
   let render_json t =
-    flush t;
-    t.bridge |> Option.value_exn |> Bridge.json
+    App_driver.flush t;
+    t |> App_driver.rendered |> Option.value_exn |> Bridge.json
   ;;
 
   let dispatch_click t event_id =
-    Option.iter t.bridge ~f:(fun bridge -> Bridge.dispatch_click bridge event_id)
+    Option.iter (App_driver.rendered t) ~f:(fun bridge ->
+      Bridge.dispatch_click bridge event_id)
   ;;
 
   let dispatch_change t event_id ~text =
-    Option.iter t.bridge ~f:(fun bridge -> Bridge.dispatch_change bridge event_id ~text)
+    Option.iter (App_driver.rendered t) ~f:(fun bridge ->
+      Bridge.dispatch_change bridge event_id ~text)
   ;;
 end

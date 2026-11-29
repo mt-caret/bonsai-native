@@ -10,9 +10,9 @@
  (depends
   (ocaml (>= 5.1.0))
   dune
-  (bonsai (= v0.18~preview.130.100+614))
-  (core (= v0.18~preview.130.100+614))
-  (ppx_jane (= v0.18~preview.130.100+614))))
+  (bonsai (= v0.18~preview.133.03+642))
+  (core (= v0.18~preview.133.03+642))
+  (ppx_jane (= v0.18~preview.133.03+642))))
 
 (package
  (name bonsai_android)
@@ -22,10 +22,10 @@
  (depends
   (ocaml (>= 5.1.0))
   dune
-  (bonsai (= v0.18~preview.130.100+614))
+  (bonsai (= v0.18~preview.133.03+642))
   bonsai_native
-  (core (= v0.18~preview.130.100+614))
-  (ppx_jane (= v0.18~preview.130.100+614))))
+  (core (= v0.18~preview.133.03+642))
+  (ppx_jane (= v0.18~preview.133.03+642))))
 
 (package
  (name bonsai_apple)
@@ -33,8 +33,9 @@
  (description
   "A SwiftUI-like declarative native Apple UI framework for OCaml built on Bonsai and Camlkit.")
  (depends
-  (ocaml (and (>= 5.1.0) (< 5.3.0)))
+  (ocaml (>= 5.1.0))
   dune
-  (bonsai (= v0.18~preview.130.100+614))
-  (core (= v0.18~preview.130.100+614))
-  (ppx_jane (= v0.18~preview.130.100+614))))
+  (bonsai (= v0.18~preview.133.03+642))
+  bonsai_native
+  (core (= v0.18~preview.133.03+642))
+  (ppx_jane (= v0.18~preview.133.03+642))))

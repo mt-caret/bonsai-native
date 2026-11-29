@@ -25,7 +25,7 @@ type toolbar_item =
 type node
 
 val text : string -> node
-val button : string -> on_click:unit Effect.t -> node
+val button : ?is_enabled:bool -> string -> on_click:unit Effect.t -> node
 val text_field
   :  ?placeholder:string
   -> text:string
@@ -59,6 +59,25 @@ module Bridge : sig
   val json : t -> string
   val dispatch_click : t -> int -> unit
   val dispatch_change : t -> int -> text:string -> unit
+end
+
+module App_driver : sig
+  type ('result, 'rendered) t
+
+  val create
+    :  ?optimize:bool
+    -> time_source:Bonsai.Time_source.t
+    -> (Bonsai.graph @ local -> 'result Bonsai.t)
+    -> render:(schedule_event:(unit Effect.t -> unit) -> 'result -> 'rendered)
+    -> update:
+         ('rendered -> schedule_event:(unit Effect.t -> unit) -> 'result -> 'rendered)
+    -> ('result, 'rendered) t
+
+  val flush : ('result, 'rendered) t -> unit
+  val flush_and_render : ('result, 'rendered) t -> unit
+  val schedule_event : ('result, 'rendered) t -> unit Effect.t -> unit
+  val schedule_event_and_render : ('result, 'rendered) t -> unit Effect.t -> unit
+  val rendered : ('result, 'rendered) t -> 'rendered option
 end
 
 module App : sig

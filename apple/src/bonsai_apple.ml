@@ -16,10 +16,82 @@ type frame =
   }
 [@@deriving sexp_of]
 
+type row_action_style =
+  | Default
+  | Destructive
+[@@deriving sexp_of, equal]
+
+type alert_action_role =
+  | Alert_default
+  | Alert_cancel
+  | Alert_destructive
+[@@deriving sexp_of, equal]
+
+type alert_action =
+  { id : string
+  ; title : string
+  ; role : alert_action_role
+  ; is_enabled : bool
+  ; on_click : unit Effect.t
+  }
+
+type presentation_detent =
+  | Medium
+  | Large
+  | Fraction of float
+  | Height of float
+[@@deriving sexp_of, equal]
+
+type menu_action =
+  { id : string
+  ; title : string
+  ; system_image : string option
+  ; style : row_action_style
+  ; is_enabled : bool
+  ; on_click : unit Effect.t
+  }
+
+type file_export =
+  { filename : string
+  ; content_type : string
+  ; content : string
+  }
+[@@deriving sexp_of, equal]
+
+type share_link =
+  { title : string
+  ; url : string
+  ; is_enabled : bool
+  }
+[@@deriving sexp_of, equal]
+
+type image_source =
+  | System_image
+  | File_image
+[@@deriving sexp_of, equal]
+
+type image =
+  { name : string
+  ; source : image_source
+  }
+[@@deriving sexp_of, equal]
+
+type toolbar_menu_action =
+  { title : string
+  ; system_image : string option
+  ; style : row_action_style
+  ; on_click : unit Effect.t
+  ; file_export : file_export option
+  }
+
 type toolbar_item =
   { id : string
   ; title : string
+  ; system_image : string option
+  ; is_title_visible : bool
+  ; is_enabled : bool
   ; on_click : unit Effect.t
+  ; menu_actions : toolbar_menu_action list
   }
 
 type text_style =
@@ -48,16 +120,16 @@ type text_color =
   | Tertiary
 [@@deriving sexp_of, equal]
 
+type text_field_style =
+  | Rounded_border
+  | Pill
+[@@deriving sexp_of, equal]
+
 type text_attributes =
   { style : text_style
   ; weight : text_weight
   ; color : text_color
   }
-[@@deriving sexp_of, equal]
-
-type row_action_style =
-  | Default
-  | Destructive
 [@@deriving sexp_of, equal]
 
 type row_leading_button =
@@ -75,13 +147,56 @@ type row_action =
   ; on_click : unit Effect.t
   }
 
+type sidebar_action =
+  { id : string
+  ; title : string
+  ; system_image : string option
+  ; on_click : unit Effect.t
+  ; menu_actions : row_action list
+  }
+
+type list_row_content_style =
+  | Standard
+  | Deck_preview
+  | Card_preview
+[@@deriving sexp_of, equal]
+
+type list_row_accessory =
+  | No_accessory
+  | Disclosure_indicator
+[@@deriving sexp_of, equal]
+
+type picker_option =
+  { id : string
+  ; title : string
+  }
+[@@deriving sexp_of, equal]
+
+type image_payload =
+  { id : string
+  ; local_path : string
+  ; mime_type : string
+  ; byte_size : int
+  ; sha256 : string
+  ; width : int
+  ; height : int
+  ; recognized_text : string option
+  }
+[@@deriving compare, sexp_of, equal]
+
 type list_row =
   { title : string
   ; subtitle : string option
   ; trailing_text : string option
+  ; leading_system_image : string option
+  ; preview_image_path : string option
+  ; content_style : list_row_content_style
+  ; accessory : list_row_accessory
   ; title_strikethrough : bool
+  ; on_click : unit Effect.t option
   ; leading_button : row_leading_button option
   ; swipe_actions : row_action list
+  ; menu_actions : row_action list
   }
 
 type tab_role = Search [@@deriving sexp_of, equal]
@@ -103,13 +218,38 @@ type backend_kind =
   | Label
   | Button
   | Text_field
+  | Text_editor
+  | Toggle
   | Stack of axis
+  | Z_stack
+  | Spacer
+  | Divider
+  | Form
   | Scroll_view
   | List
   | Navigation_stack
+  | Navigation_path_stack
+  | Navigation_link
+  | Navigation_split
+  | Adaptive_layout
   | Tab_view
+  | Sidebar_split
   | Image
   | List_row
+  | Section
+  | Picker
+  | Slider
+  | Stepper
+  | Date_picker
+  | Color_picker
+  | Menu
+  | Disclosure_group
+  | Photo_picker
+  | Share_link
+  | File_exporter
+  | File_importer
+  | Camera_capture
+  | Progress_view
   | Custom_view of string
 [@@deriving sexp_of, equal]
 
@@ -120,28 +260,163 @@ type node =
       }
   | Button_node of
       { title : string
+      ; system_image : string option
+      ; subtitle : string option
+      ; is_title_visible : bool
+      ; is_enabled : bool
       ; on_click : unit Effect.t
       }
   | Text_field_node of
       { text : string
       ; placeholder : string option
+      ; style : text_field_style
+      ; is_secure : bool
+      ; on_change : string -> unit Effect.t
+      ; on_submit : unit Effect.t option
+      }
+  | Toggle_node of
+      { title : string
+      ; is_on : bool
+      ; on_change : bool -> unit Effect.t
+      }
+  | Text_editor_node of
+      { text : string
+      ; placeholder : string option
       ; on_change : string -> unit Effect.t
       }
+  | Progress_view_node of { value : float }
   | Stack_node of
       { axis : axis
       ; spacing : float option
       ; children : node list
       }
+  | Z_stack_node of node list
+  | Spacer_node
+  | Divider_node
+  | Form_node of node list
   | Scroll_view_node of node
-  | List_node of keyed_node list
+  | List_node of
+      { rows : keyed_node list
+      ; on_refresh : unit Effect.t option
+      ; on_delete : (int -> unit Effect.t) option
+      ; on_move : (from_index:int -> to_index:int -> unit Effect.t) option
+      ; edit_mode : bool
+      }
   | Navigation_stack_node of node list
+  | Navigation_path_stack_node of
+      { path : string list
+      ; on_path_change : string list -> unit Effect.t
+      ; root : node
+      ; destinations : keyed_node list
+      }
+  | Navigation_link_node of
+      { label : node
+      ; destination : node
+      ; on_activate : unit Effect.t option
+      ; on_deactivate : unit Effect.t option
+      }
+  | Navigation_split_node of
+      { sidebar : node
+      ; content : node
+      ; detail : node
+      }
+  | Adaptive_layout_node of
+      { compact : node
+      ; regular : node
+      }
   | Tab_view_node of
       { selected : string
       ; on_select : string -> unit Effect.t
       ; tabs : tab list
       }
-  | Image_node of string
+  | Sidebar_split_node of
+      { title : string option
+      ; compact_top_bar_visible : bool
+      ; selected : string
+      ; on_select : string -> unit Effect.t
+      ; tabs : tab list
+      ; header_action : sidebar_action option
+      ; actions : sidebar_action list
+      ; bottom_search_placeholder : string option
+      ; bottom_search_text : string
+      ; bottom_search_on_change : (string -> unit Effect.t) option
+      ; bottom_action : sidebar_action option
+      }
+  | Image_node of image
   | List_row_node of list_row
+  | Section_node of
+      { key : string
+      ; title : string option
+      ; children : node list
+      }
+  | Picker_node of
+      { title : string
+      ; selected : string
+      ; on_select : string -> unit Effect.t
+      ; options : picker_option list
+      }
+  | Slider_node of
+      { title : string
+      ; value : float
+      ; min : float
+      ; max : float
+      ; on_change : float -> unit Effect.t
+      }
+  | Stepper_node of
+      { title : string
+      ; value : int
+      ; min : int
+      ; max : int
+      ; step : int
+      ; on_change : int -> unit Effect.t
+      }
+  | Date_picker_node of
+      { title : string
+      ; selected : string
+      ; on_select : string -> unit Effect.t
+      }
+  | Color_picker_node of
+      { title : string
+      ; selected : string
+      ; on_select : string -> unit Effect.t
+      }
+  | Menu_node of
+      { title : string
+      ; system_image : string option
+      ; actions : menu_action list
+      }
+  | Disclosure_group_node of
+      { title : string
+      ; is_expanded : bool
+      ; on_change : bool -> unit Effect.t
+      ; children : node list
+      }
+  | Photo_picker_node of
+      { title : string
+      ; system_image : string option
+      ; is_title_visible : bool
+      ; is_enabled : bool
+      ; wants_payload : bool
+      ; selected : string option
+      ; on_select : string -> unit Effect.t
+      }
+  | Share_link_node of share_link
+  | File_exporter_node of
+      { title : string
+      ; is_enabled : bool
+      ; export : file_export
+      }
+  | File_importer_node of
+      { title : string
+      ; allowed_content_types : string list
+      ; on_select : string -> unit Effect.t
+      }
+  | Camera_capture_node of
+      { title : string
+      ; wants_payload : bool
+      ; captured : string option
+      ; on_capture : string -> unit Effect.t
+      }
   | Custom_view_node of
       { key : string option
       ; kind : string
@@ -163,29 +438,83 @@ and tab =
 
 and modifier =
   | Padding of edge_insets
+  | Regular_material_panel of { corner_radius : float }
   | Frame of frame
+  | Navigation_title of string
   | Searchable of
       { text : string
       ; on_change : string -> unit Effect.t
       }
   | Toolbar of toolbar_item list
+  | Tap_action of { on_click : unit Effect.t }
+  | Safe_area_inset_bottom of { content : node }
   | Sheet of
       { is_presented : bool
       ; content : node
+      ; detents : presentation_detent list
+      ; on_dismiss : unit Effect.t option
+      }
+  | Popover of
+      { is_presented : bool
+      ; content : node
+      ; on_dismiss : unit Effect.t option
+      }
+  | Confirmation_dialog of
+      { is_presented : bool
+      ; title : string
+      ; message : string option
+      ; actions : alert_action list
+      ; on_dismiss : unit Effect.t option
+      }
+  | Alert of
+      { is_presented : bool
+      ; title : string
+      ; message : string option
+      ; text : string option
+      ; placeholder : string option
+      ; on_text_change : (string -> unit Effect.t) option
+      ; actions : alert_action list
       ; on_dismiss : unit Effect.t option
       }
 
 type 'view rendered_modifier =
   | Rendered_padding of edge_insets
+  | Rendered_regular_material_panel of { corner_radius : float }
   | Rendered_frame of frame
+  | Rendered_navigation_title of string
   | Rendered_searchable of
       { text : string
       ; on_change : string -> unit Effect.t
       }
   | Rendered_toolbar of toolbar_item list
+  | Rendered_tap_action of { on_click : unit Effect.t }
+  | Rendered_safe_area_inset_bottom of { content : 'view }
   | Rendered_sheet of
       { is_presented : bool
       ; content : 'view option
+      ; detents : presentation_detent list
+      ; on_dismiss : unit Effect.t option
+      }
+  | Rendered_popover of
+      { is_presented : bool
+      ; content : 'view option
+      ; on_dismiss : unit Effect.t option
+      }
+  | Rendered_confirmation_dialog of
+      { is_presented : bool
+      ; title : string
+      ; message : string option
+      ; actions : alert_action list
+      ; on_dismiss : unit Effect.t option
+      }
+  | Rendered_alert of
+      { is_presented : bool
+      ; title : string
+      ; message : string option
+      ; text : string option
+      ; placeholder : string option
+      ; on_text_change : (string -> unit Effect.t) option
+      ; actions : alert_action list
       ; on_dismiss : unit Effect.t option
       }
 
@@ -204,39 +533,172 @@ type rendered_row_action =
   ; on_click : unit -> unit
   }
 
+type rendered_sidebar_action =
+  { id : string
+  ; title : string
+  ; system_image : string option
+  ; on_click : unit -> unit
+  ; menu_actions : rendered_row_action list
+  }
+
+type rendered_picker_option = picker_option =
+  { id : string
+  ; title : string
+  }
+[@@deriving sexp_of, equal]
+
 let default_text_attributes = { style = Body; weight = Regular; color = Primary }
 
 let text ?(style = Body) ?(weight = Regular) ?(color = Primary) value =
   Text { text = value; attributes = { style; weight; color } }
 ;;
 
-let button title ~on_click = Button_node { title; on_click }
-
-let text_field ?placeholder ~text ~on_change () =
-  Text_field_node { text; placeholder; on_change }
+let button
+  ?(is_enabled = true)
+  ?system_image
+  ?subtitle
+  ?(is_title_visible = true)
+  title
+  ~on_click
+  =
+  Button_node { title; system_image; subtitle; is_title_visible; is_enabled; on_click }
 ;;
 
+let text_field
+  ?placeholder
+  ?(style = Rounded_border)
+  ?(is_secure = false)
+  ?on_submit
+  ~text
+  ~on_change
+  ()
+  =
+  Text_field_node { text; placeholder; style; is_secure; on_change; on_submit }
+;;
+
+let toggle title ~is_on ~on_change = Toggle_node { title; is_on; on_change }
+
+let text_editor ?placeholder ~text ~on_change () =
+  Text_editor_node { text; placeholder; on_change }
+;;
+
+let progress_view ~value = Progress_view_node { value }
 let vstack ?spacing children = Stack_node { axis = Vertical; spacing; children }
 let hstack ?spacing children = Stack_node { axis = Horizontal; spacing; children }
+let zstack children = Z_stack_node children
+let spacer () = Spacer_node
+let divider () = Divider_node
+let form children = Form_node children
 let scroll_view child = Scroll_view_node child
 
-let list rows ~key ~row =
+let list
+  ?on_refresh
+  ?on_delete
+  ?on_move
+  ?(edit_mode = false)
+  rows
+  ~key
+  ~row
+  =
   let seen = String.Hash_set.create () in
-  List_node
-    (List.map rows ~f:(fun value ->
+  let rows =
+    List.map rows ~f:(fun value ->
        let key = key value in
        if Hash_set.mem seen key then failwithf "duplicate Bonsai Apple list key: %s" key ();
        Hash_set.add seen key;
-       { key; node = row value }))
+       { key; node = row value })
+  in
+  List_node { rows; on_refresh; on_delete; on_move; edit_mode }
+;;
+
+let section ~key ?title children = Section_node { key; title; children }
+
+let section_key = function
+  | Section_node { key; _ } -> key
+  | _ -> failwith "Apple.section_key expects a section node"
+;;
+
+let picker_option ~id ~title = { id; title }
+
+let picker ~title ~selected ~on_select (options : picker_option list) =
+  let seen = String.Hash_set.create () in
+  List.iter options ~f:(fun option ->
+    if Hash_set.mem seen option.id
+    then failwithf "duplicate Bonsai Apple picker option id: %s" option.id ();
+    Hash_set.add seen option.id);
+  Picker_node { title; selected; on_select; options }
+;;
+
+let slider ~title ~value ~min ~max ~on_change =
+  Slider_node { title; value; min; max; on_change }
+;;
+
+let stepper ~title ~value ~min ~max ~step ~on_change =
+  Stepper_node { title; value; min; max; step; on_change }
+;;
+
+let date_picker ~title ~selected ~on_select =
+  Date_picker_node { title; selected; on_select }
+;;
+
+let color_picker ~title ~selected ~on_select =
+  Color_picker_node { title; selected; on_select }
+;;
+
+let menu_action
+  ~id
+  ~title
+  ?system_image
+  ?(style = Default)
+  ?(is_enabled = true)
+  ~on_click
+  ()
+  =
+  { id; title; system_image; style; is_enabled; on_click }
+;;
+
+let menu ~title ?system_image (actions : menu_action list) =
+  let seen = String.Hash_set.create () in
+  List.iter actions ~f:(fun action ->
+    if Hash_set.mem seen action.id
+    then failwithf "duplicate Bonsai Apple menu action id: %s" action.id ();
+    Hash_set.add seen action.id);
+  Menu_node { title; system_image; actions }
+;;
+
+let disclosure_group ~title ~is_expanded ~on_change children =
+  Disclosure_group_node { title; is_expanded; on_change; children }
 ;;
 
 let navigation_stack children = Navigation_stack_node children
+
+let navigation_path_stack ~path ~on_path_change ~root ~destinations =
+  let seen = String.Hash_set.create () in
+  let destinations =
+    List.map destinations ~f:(fun (key, node) ->
+      if Hash_set.mem seen key
+      then failwithf "duplicate Bonsai Apple navigation destination id: %s" key ();
+      Hash_set.add seen key;
+      { key; node })
+  in
+  Navigation_path_stack_node { path; on_path_change; root; destinations }
+;;
+
+let navigation_link ?on_activate ?on_deactivate ~destination label =
+  Navigation_link_node { label; destination; on_activate; on_deactivate }
+;;
+
+let navigation_split ~sidebar ~content ~detail =
+  Navigation_split_node { sidebar; content; detail }
+;;
+
+let adaptive_layout ~compact ~regular = Adaptive_layout_node { compact; regular }
 
 let tab ~id ~title ?system_image ?role content =
   { id; title; system_image; role; content }
 ;;
 
-let tab_view ~selected ~on_select tabs =
+let tab_view ~selected ~on_select (tabs : tab list) =
   let seen = String.Hash_set.create () in
   List.iter tabs ~f:(fun tab ->
     if Hash_set.mem seen tab.id then failwithf "duplicate Bonsai Apple tab id: %s" tab.id ();
@@ -244,19 +706,308 @@ let tab_view ~selected ~on_select tabs =
   Tab_view_node { selected; on_select; tabs }
 ;;
 
-let image name = Image_node name
+let sidebar_split
+  ?title
+  ?(compact_top_bar_visible = true)
+  ?(header_action : sidebar_action option)
+  ?(actions = ([] : sidebar_action list))
+  ?bottom_search_placeholder
+  ?(bottom_search_text = "")
+  ?bottom_search_on_change
+  ?(bottom_action : sidebar_action option)
+  ~selected
+  ~on_select
+  (tabs : tab list)
+  =
+  let seen = String.Hash_set.create () in
+  List.iter tabs ~f:(fun tab ->
+    if Hash_set.mem seen tab.id
+    then failwithf "duplicate Bonsai Apple sidebar route id: %s" tab.id ();
+    Hash_set.add seen tab.id);
+  let seen_actions = String.Hash_set.create () in
+  List.iter (Option.to_list header_action @ actions @ Option.to_list bottom_action) ~f:(fun action ->
+    if Hash_set.mem seen_actions action.id
+    then failwithf "duplicate Bonsai Apple sidebar action id: %s" action.id ();
+    Hash_set.add seen_actions action.id);
+  Sidebar_split_node
+    { title
+    ; compact_top_bar_visible
+    ; selected
+    ; on_select
+    ; tabs
+    ; header_action
+    ; actions
+    ; bottom_search_placeholder
+    ; bottom_search_text
+    ; bottom_search_on_change
+    ; bottom_action
+    }
+;;
+
+let image name = Image_node { name; source = System_image }
+let image_file path = Image_node { name = path; source = File_image }
+
+let image_payload_header = "bonsai-image-payload"
+
+let is_unreserved_payload_byte = function
+  | 'A' .. 'Z' | 'a' .. 'z' | '0' .. '9' | '-' | '_' | '.' | '~' -> true
+  | _ -> false
+;;
+
+let escape_payload_field value =
+  String.concat_map value ~f:(fun char ->
+    if is_unreserved_payload_byte char
+    then String.of_char char
+    else sprintf "%%%02X" (Char.to_int char))
+;;
+
+let hex_value = function
+  | '0' .. '9' as char -> Some (Char.to_int char - Char.to_int '0')
+  | 'a' .. 'f' as char -> Some (10 + Char.to_int char - Char.to_int 'a')
+  | 'A' .. 'F' as char -> Some (10 + Char.to_int char - Char.to_int 'A')
+  | _ -> None
+;;
+
+let unescape_payload_field value =
+  let buffer = Buffer.create (String.length value) in
+  let rec loop index =
+    if index >= String.length value
+    then Buffer.contents buffer
+    else if Char.equal value.[index] '%'
+            && index + 2 < String.length value
+    then (
+      match hex_value value.[index + 1], hex_value value.[index + 2] with
+      | Some high, Some low ->
+        Buffer.add_char buffer (Char.of_int_exn ((high * 16) + low));
+        loop (index + 3)
+      | _ ->
+        Buffer.add_char buffer value.[index];
+        loop (index + 1))
+    else (
+      Buffer.add_char buffer value.[index];
+      loop (index + 1))
+  in
+  loop 0
+;;
+
+let image_payload_to_event_text (payload : image_payload) =
+  String.concat
+    ~sep:"\n"
+    ([ image_payload_header
+     ; "id=" ^ payload.id
+     ; "local_path=" ^ payload.local_path
+     ; "mime_type=" ^ payload.mime_type
+     ; "byte_size=" ^ Int.to_string payload.byte_size
+     ; "sha256=" ^ payload.sha256
+     ; "width=" ^ Int.to_string payload.width
+     ; "height=" ^ Int.to_string payload.height
+     ]
+     @
+     match payload.recognized_text with
+     | None -> []
+     | Some text -> [ "recognized_text=" ^ escape_payload_field text ])
+;;
+
+let image_payload_of_event_text text =
+  match String.split_lines text with
+  | header :: fields when String.equal header image_payload_header ->
+    let values =
+      fields
+      |> List.filter_map ~f:(fun line -> String.lsplit2 line ~on:'=')
+      |> String.Map.of_alist_reduce ~f:(fun _ latest -> latest)
+    in
+    let value key = Map.find values key in
+    let int_value key = Option.bind (value key) ~f:Int.of_string_opt in
+    (match
+       value "id"
+       , value "local_path"
+       , value "mime_type"
+       , int_value "byte_size"
+       , value "sha256"
+       , int_value "width"
+       , int_value "height"
+     with
+     | Some id, Some local_path, Some mime_type, Some byte_size, Some sha256, Some width, Some height ->
+       Some
+         { id
+         ; local_path
+         ; mime_type
+         ; byte_size
+         ; sha256
+         ; width
+         ; height
+         ; recognized_text = Option.map (value "recognized_text") ~f:unescape_payload_field
+         }
+     | _ -> None)
+  | _ -> None
+;;
+
+let photo_picker
+  ?(is_enabled = true)
+  ?system_image
+  ?(is_title_visible = true)
+  ~title
+  ?selected
+  ~on_select
+  ()
+  =
+  Photo_picker_node
+    { title; system_image; is_title_visible; is_enabled; wants_payload = false; selected; on_select }
+;;
+
+let legacy_image_payload image_id =
+  { id = image_id
+  ; local_path = ""
+  ; mime_type = ""
+  ; byte_size = 0
+  ; sha256 = ""
+  ; width = 0
+  ; height = 0
+  ; recognized_text = None
+  }
+;;
+
+let photo_picker_payload
+  ?(is_enabled = true)
+  ?system_image
+  ?(is_title_visible = true)
+  ~title
+  ?selected
+  ~on_select
+  ()
+  =
+  Photo_picker_node
+    { title
+    ; system_image
+    ; is_title_visible
+    ; is_enabled
+    ; wants_payload = true
+    ; selected
+    ; on_select =
+        (fun text ->
+          let payload =
+            image_payload_of_event_text text |> Option.value ~default:(legacy_image_payload text)
+          in
+          on_select payload)
+    }
+;;
+
+let file_exporter ?(is_enabled = true) ~title ~filename ~content_type ~content () =
+  File_exporter_node { title; is_enabled; export = { filename; content_type; content } }
+;;
+
+let share_link ?(is_enabled = true) ~title ~url () =
+  Share_link_node { title; url; is_enabled }
+;;
+
+let file_importer ~title ~allowed_content_types ~on_select () =
+  File_importer_node { title; allowed_content_types; on_select }
+;;
+
+let camera_capture ~title ?captured ~on_capture () =
+  Camera_capture_node { title; wants_payload = false; captured; on_capture }
+;;
+
+let camera_capture_payload ~title ?captured ~on_capture () =
+  Camera_capture_node
+    { title
+    ; wants_payload = true
+    ; captured
+    ; on_capture =
+        (fun text ->
+          let payload =
+            image_payload_of_event_text text |> Option.value ~default:(legacy_image_payload text)
+          in
+          on_capture payload)
+    }
+;;
+
 let list_row row = List_row_node row
 let custom_view ?key ~kind () = Custom_view_node { key; kind }
 
 let default_insets = { top = 8.; leading = 8.; bottom = 8.; trailing = 8. }
 let padding ?(insets = default_insets) node = Modified_node (Padding insets, node)
+let regular_material_panel ?(corner_radius = 8.) node =
+  Modified_node (Regular_material_panel { corner_radius }, node)
+;;
 let frame ?width ?height node = Modified_node (Frame { width; height }, node)
+let navigation_title title node = Modified_node (Navigation_title title, node)
 let searchable ~text ~on_change node = Modified_node (Searchable { text; on_change }, node)
-let toolbar_item ~id ~title ~on_click = { id; title; on_click }
+let toolbar_item
+  ?system_image
+  ?(is_title_visible = true)
+  ?(is_enabled = true)
+  ?(menu_actions = [])
+  ~id
+  ~title
+  ~on_click
+  ()
+  : toolbar_item
+  =
+  { id; title; system_image; is_title_visible; is_enabled; on_click; menu_actions }
+;;
 let toolbar items node = Modified_node (Toolbar items, node)
+let tap_action ~on_click node = Modified_node (Tap_action { on_click }, node)
+let safe_area_inset_bottom content node =
+  Modified_node (Safe_area_inset_bottom { content }, node)
+;;
 
-let sheet ~is_presented ~content ?on_dismiss node =
-  Modified_node (Sheet { is_presented; content; on_dismiss }, node)
+let alert_action ?(role = Alert_default) ?(is_enabled = true) ~id ~title ~on_click () =
+  { id; title; role; is_enabled; on_click }
+;;
+
+let alert
+  ~is_presented
+  ~title
+  ?message
+  ?text
+  ?placeholder
+  ?on_text_change
+  ?(actions = [])
+  ?on_dismiss
+  ()
+  node
+  =
+  Modified_node
+    ( Alert
+        { is_presented
+        ; title
+        ; message
+        ; text
+        ; placeholder
+        ; on_text_change
+        ; actions
+        ; on_dismiss
+        }
+    , node )
+;;
+
+let sidebar_action ~id ~title ?system_image ~(on_click : unit Effect.t) ?(menu_actions = []) ()
+  : sidebar_action
+  =
+  { id; title; system_image; on_click; menu_actions }
+;;
+
+let sheet ~is_presented ~content ?(detents = []) ?on_dismiss node =
+  Modified_node (Sheet { is_presented; content; detents; on_dismiss }, node)
+;;
+
+let popover ~is_presented ~content ?on_dismiss node =
+  Modified_node (Popover { is_presented; content; on_dismiss }, node)
+;;
+
+let confirmation_dialog
+  ~is_presented
+  ~title
+  ?message
+  ?(actions = [])
+  ?on_dismiss
+  ()
+  node
+  =
+  Modified_node
+    ( Confirmation_dialog { is_presented; title; message; actions; on_dismiss }
+    , node )
 ;;
 
 let rec unwrap_modifiers node =
@@ -271,13 +1022,38 @@ let backend_kind = function
   | Text _ -> Label
   | Button_node _ -> Button
   | Text_field_node _ -> Text_field
+  | Toggle_node _ -> Toggle
+  | Text_editor_node _ -> Text_editor
+  | Progress_view_node _ -> Progress_view
   | Stack_node { axis; _ } -> Stack axis
+  | Z_stack_node _ -> Z_stack
+  | Spacer_node -> Spacer
+  | Divider_node -> Divider
+  | Form_node _ -> Form
   | Scroll_view_node _ -> Scroll_view
   | List_node _ -> List
   | Navigation_stack_node _ -> Navigation_stack
+  | Navigation_path_stack_node _ -> Navigation_path_stack
+  | Navigation_link_node _ -> Navigation_link
+  | Navigation_split_node _ -> Navigation_split
+  | Adaptive_layout_node _ -> Adaptive_layout
   | Tab_view_node _ -> Tab_view
+  | Sidebar_split_node _ -> Sidebar_split
   | Image_node _ -> Image
   | List_row_node _ -> List_row
+  | Section_node _ -> Section
+  | Picker_node _ -> Picker
+  | Slider_node _ -> Slider
+  | Stepper_node _ -> Stepper
+  | Date_picker_node _ -> Date_picker
+  | Color_picker_node _ -> Color_picker
+  | Menu_node _ -> Menu
+  | Disclosure_group_node _ -> Disclosure_group
+  | Photo_picker_node _ -> Photo_picker
+  | Share_link_node _ -> Share_link
+  | File_exporter_node _ -> File_exporter
+  | File_importer_node _ -> File_importer
+  | Camera_capture_node _ -> Camera_capture
   | Custom_view_node { kind; _ } -> Custom_view kind
   | Modified_node _ -> assert false
 ;;
@@ -289,27 +1065,135 @@ module Renderer = struct
     val create : backend_kind -> view
     val destroy : view -> unit
     val set_text : view -> string -> unit
+    val set_system_image : view -> string option -> unit
+    val set_button_subtitle : view -> string option -> unit
+    val set_title_visible : view -> bool -> unit
     val set_text_attributes : view -> text_attributes -> unit
     val set_placeholder : view -> string option -> unit
+    val set_text_field_style : view -> text_field_style -> unit
+    val set_text_field_secure : view -> bool -> unit
+    val set_toggle : view -> is_on:bool -> on_change:(bool -> unit) -> unit
+    val set_progress : view -> value:float -> unit
     val set_spacing : view -> float option -> unit
     val set_children : view -> keyed:(string option) list -> view list -> unit
+    val set_list_behavior
+      :  view
+      -> on_refresh:(unit -> unit) option
+      -> on_delete:(int -> unit) option
+      -> on_move:(from_index:int -> to_index:int -> unit) option
+      -> edit_mode:bool
+      -> unit
     val set_tabs
       :  view
       -> selected:string
       -> on_select:(string -> unit) option
       -> rendered_tab list
       -> unit
+    val set_sidebar_shell
+      :  view
+      -> title:string option
+      -> compact_top_bar_visible:bool
+      -> header_action:rendered_sidebar_action option
+      -> actions:rendered_sidebar_action list
+      -> bottom_search_placeholder:string option
+      -> bottom_search_text:string
+      -> bottom_search_on_change:(string -> unit) option
+      -> bottom_action:rendered_sidebar_action option
+      -> unit
     val set_list_row
       :  view
       -> title:string
       -> subtitle:string option
       -> trailing_text:string option
+      -> leading_system_image:string option
+      -> preview_image_path:string option
+      -> content_style:list_row_content_style
+      -> accessory:list_row_accessory
       -> title_strikethrough:bool
       -> leading_button:rendered_row_leading_button option
       -> swipe_actions:rendered_row_action list
+      -> menu_actions:rendered_row_action list
       -> unit
+    val refresh_list_row_callbacks
+      :  view
+      -> on_click:(unit -> unit) option
+      -> leading_button:rendered_row_leading_button option
+      -> swipe_actions:rendered_row_action list
+      -> menu_actions:rendered_row_action list
+      -> unit
+    val set_navigation_link_callbacks
+      :  view
+      -> on_activate:(unit -> unit) option
+      -> on_deactivate:(unit -> unit) option
+      -> unit
+    val set_section : view -> title:string option -> unit
+    val set_picker
+      :  view
+      -> title:string
+      -> selected:string
+      -> on_select:(string -> unit) option
+      -> rendered_picker_option list
+      -> unit
+    val set_slider
+      :  view
+      -> title:string
+      -> value:float
+      -> min:float
+      -> max:float
+      -> on_change:(float -> unit) option
+      -> unit
+    val set_stepper
+      :  view
+      -> title:string
+      -> value:int
+      -> min:int
+      -> max:int
+      -> step:int
+      -> on_change:(int -> unit) option
+      -> unit
+    val set_date_picker
+      :  view
+      -> title:string
+      -> selected:string
+      -> on_select:(string -> unit) option
+      -> unit
+    val set_color_picker
+      :  view
+      -> title:string
+      -> selected:string
+      -> on_select:(string -> unit) option
+      -> unit
+    val set_menu
+      :  view
+      -> title:string
+      -> system_image:string option
+      -> actions:menu_action list
+      -> schedule_event:(unit Effect.t -> unit)
+      -> unit
+    val set_disclosure_group
+      :  view
+      -> title:string
+      -> is_expanded:bool
+      -> on_change:(bool -> unit) option
+      -> unit
+    val set_navigation_path_stack
+      :  view
+      -> path:string list
+      -> on_path_change:(string list -> unit) option
+      -> destinations:string list
+      -> unit
+    val set_file_exporter : view -> file_export -> unit
+    val set_share_link : view -> share_link -> unit
+    val set_file_importer
+      :  view
+      -> allowed_content_types:string list
+      -> on_select:(string -> unit) option
+      -> unit
+    val set_image_payload_mode : view -> bool -> unit
+    val set_image_source : view -> image_source -> unit
     val set_on_click : view -> (unit -> unit) option -> unit
     val set_on_change : view -> (string -> unit) option -> unit
+    val set_enabled : view -> bool -> unit
     val set_modifiers
       :  view
       -> schedule_event:(unit Effect.t -> unit)
@@ -331,6 +1215,7 @@ module Renderer = struct
     and t =
       { mutable kind : backend_kind
       ; mutable view : Backend.view
+      ; mutable fingerprint : string
       ; schedule_event : unit Effect.t -> unit
       ; mutable children : child list
       ; mutable modifier_children : modifier_child list
@@ -344,12 +1229,282 @@ module Renderer = struct
       Backend.destroy t.view
     ;;
 
+    let rec fingerprint node =
+      let node, modifiers = unwrap_modifiers node in
+      fingerprint_parts node modifiers
+
+    and fingerprint_parts node modifiers =
+      let modifiers =
+        List.map modifiers ~f:(function
+          | Padding insets -> [%sexp "padding", (insets : edge_insets)]
+          | Regular_material_panel { corner_radius } ->
+            [%sexp "regular-material-panel", (corner_radius : float)]
+          | Frame frame -> [%sexp "frame", (frame : frame)]
+          | Navigation_title title -> [%sexp "navigation-title", (title : string)]
+          | Searchable { text; on_change = _ } -> [%sexp "searchable", (text : string)]
+          | Toolbar items ->
+            [%sexp
+              ( "toolbar"
+              , (List.map items ~f:(fun item ->
+                   ( item.id
+                   , item.title
+                   , item.system_image
+                   , item.is_enabled
+                   , List.length item.menu_actions ))
+                 : (string * string * string option * bool * int) list) )]
+          | Tap_action _ -> [%sexp "tap-action"]
+          | Safe_area_inset_bottom { content } ->
+            [%sexp "safe-area-inset-bottom", (fingerprint content : string)]
+          | Sheet { is_presented; content; detents; on_dismiss = _ } ->
+            [%sexp
+              "sheet"
+            , (is_presented : bool)
+            , (fingerprint content : string)
+            , (detents : presentation_detent list)]
+          | Popover { is_presented; content; on_dismiss = _ } ->
+            [%sexp "popover", (is_presented : bool), (fingerprint content : string)]
+          | Confirmation_dialog
+              { is_presented; title; message; actions; on_dismiss = _ } ->
+            [%sexp
+              "confirmation-dialog"
+            , (is_presented : bool)
+            , (title : string)
+            , (message : string option)
+            , (List.map actions ~f:(fun action ->
+                 action.id, action.title, action.role, action.is_enabled)
+               : (string * string * alert_action_role * bool) list)]
+          | Alert
+              { is_presented
+              ; title
+              ; message
+              ; text
+              ; placeholder
+              ; on_text_change = _
+              ; actions
+              ; on_dismiss = _
+              } ->
+            [%sexp
+              "alert"
+            , (is_presented : bool)
+            , (title : string)
+            , (message : string option)
+            , (text : string option)
+            , (placeholder : string option)
+            , (List.map actions ~f:(fun action ->
+                 action.id, action.title, action.role, action.is_enabled)
+               : (string * string * alert_action_role * bool) list)]
+        )
+      in
+      let shape =
+        match node with
+        | Text { text; attributes } ->
+          [%sexp "text", (text : string), (attributes : text_attributes)]
+        | Button_node
+            { title; system_image; subtitle; is_title_visible; is_enabled; on_click = _ } ->
+          [%sexp
+            "button"
+          , (title : string)
+          , (system_image : string option)
+          , (subtitle : string option)
+          , (is_title_visible : bool)
+          , (is_enabled : bool)]
+        | Text_field_node { text; placeholder; style; is_secure; on_change = _; on_submit = _ } ->
+          [%sexp
+            "text-field"
+          , (text : string)
+          , (placeholder : string option)
+          , (style : text_field_style)
+          , (is_secure : bool)]
+        | Toggle_node { title; is_on; on_change = _ } ->
+          [%sexp "toggle", (title : string), (is_on : bool)]
+        | Text_editor_node { text; placeholder; on_change = _ } ->
+          [%sexp "text-editor", (text : string), (placeholder : string option)]
+        | Progress_view_node { value } -> [%sexp "progress-view", (value : float)]
+        | Stack_node { axis; spacing; children } ->
+          [%sexp
+            "stack"
+          , (axis : axis)
+          , (spacing : float option)
+          , (List.map children ~f:fingerprint : string list)]
+        | Z_stack_node children ->
+          [%sexp "zstack", (List.map children ~f:fingerprint : string list)]
+        | Spacer_node -> [%sexp "spacer"]
+        | Divider_node -> [%sexp "divider"]
+        | Form_node children ->
+          [%sexp "form", (List.map children ~f:fingerprint : string list)]
+        | Scroll_view_node child -> [%sexp "scroll-view", (fingerprint child : string)]
+        | List_node { rows; on_refresh; on_delete; on_move; edit_mode } ->
+          [%sexp
+            ( "list"
+            , (List.map rows ~f:(fun row -> row.key, fingerprint row.node)
+               : (string * string) list)
+            , (Option.is_some on_refresh : bool)
+            , (Option.is_some on_delete : bool)
+            , (Option.is_some on_move : bool)
+            , (edit_mode : bool) )]
+        | Navigation_stack_node children ->
+          [%sexp "navigation-stack", (List.map children ~f:fingerprint : string list)]
+        | Navigation_path_stack_node { path; root; destinations; on_path_change = _ } ->
+          [%sexp
+            ( "navigation-path-stack"
+            , (path : string list)
+            , (fingerprint root : string)
+            , (List.map destinations ~f:(fun row -> row.key, fingerprint row.node)
+               : (string * string) list) )]
+        | Navigation_link_node { label; destination; on_activate = _; on_deactivate = _ } ->
+          [%sexp
+            "navigation-link"
+          , (fingerprint label : string)
+          , (fingerprint destination : string)]
+        | Navigation_split_node { sidebar; content; detail } ->
+          [%sexp
+            "navigation-split"
+          , (fingerprint sidebar : string)
+          , (fingerprint content : string)
+          , (fingerprint detail : string)]
+        | Adaptive_layout_node { compact; regular } ->
+          [%sexp
+            "adaptive-layout", (fingerprint compact : string), (fingerprint regular : string)]
+        | List_row_node row ->
+          let leading =
+            Option.map row.leading_button ~f:(fun leading ->
+              ( leading.system_image
+              , leading.selected_system_image
+              , leading.selected
+              , leading.accessibility_label ))
+          in
+          let actions =
+            List.map row.swipe_actions ~f:(fun action ->
+              action.title, action.system_image, action.style)
+          in
+          let menu_actions =
+            List.map row.menu_actions ~f:(fun action ->
+              action.title, action.system_image, action.style)
+          in
+          [%sexp
+            "list-row"
+          , (row.title : string)
+          , (row.subtitle : string option)
+          , (row.trailing_text : string option)
+          , (row.leading_system_image : string option)
+          , (row.title_strikethrough : bool)
+          , (leading : (string * string option * bool * string) option)
+          , (actions : (string * string option * row_action_style) list)
+          , (menu_actions : (string * string option * row_action_style) list)]
+        | Section_node { key; title; children } ->
+          [%sexp
+            "section"
+          , (key : string)
+          , (title : string option)
+          , (List.map children ~f:fingerprint : string list)]
+        | Tab_view_node { selected; tabs; on_select = _ } ->
+          [%sexp
+            ( "tabs"
+            , (selected : string)
+            , (List.map tabs ~f:(fun tab -> tab.id, tab.title, tab.system_image, tab.role, fingerprint tab.content)
+               : (string * string * string option * tab_role option * string) list) )]
+        | Sidebar_split_node
+            { title
+            ; compact_top_bar_visible
+            ; selected
+            ; tabs
+            ; on_select = _
+            ; header_action
+            ; actions
+            ; bottom_search_placeholder
+            ; bottom_search_text
+            ; bottom_search_on_change = _
+            ; bottom_action
+            } ->
+          [%sexp
+            ( "sidebar-tabs"
+            , (title : string option)
+            , (compact_top_bar_visible : bool)
+            , (selected : string)
+            , (List.map tabs ~f:(fun tab -> tab.id, tab.title, tab.system_image, tab.role, fingerprint tab.content)
+               : (string * string * string option * tab_role option * string) list)
+            , (Option.map header_action ~f:(fun action -> action.id, action.title, action.system_image)
+               : (string * string * string option) option)
+            , (List.map actions ~f:(fun action -> action.id, action.title, action.system_image)
+               : (string * string * string option) list)
+            , (bottom_search_placeholder : string option)
+            , (bottom_search_text : string)
+            , (Option.map bottom_action ~f:(fun action -> action.id, action.title, action.system_image)
+               : (string * string * string option) option) )]
+        | Image_node image -> [%sexp "image", (image : image)]
+        | Picker_node { title; selected; options; on_select = _ } ->
+          [%sexp "picker", (title : string), (selected : string), (options : picker_option list)]
+        | Slider_node { title; value; min; max; on_change = _ } ->
+          [%sexp "slider", (title : string), (value : float), (min : float), (max : float)]
+        | Stepper_node { title; value; min; max; step; on_change = _ } ->
+          [%sexp
+            "stepper"
+          , (title : string)
+          , (value : int)
+          , (min : int)
+          , (max : int)
+          , (step : int)]
+        | Date_picker_node { title; selected; on_select = _ } ->
+          [%sexp "date-picker", (title : string), (selected : string)]
+        | Color_picker_node { title; selected; on_select = _ } ->
+          [%sexp "color-picker", (title : string), (selected : string)]
+        | Menu_node { title; system_image; actions } ->
+          [%sexp
+            "menu"
+          , (title : string)
+          , (system_image : string option)
+          , (List.map actions ~f:(fun action ->
+               action.id, action.title, action.system_image, action.style, action.is_enabled)
+             : (string * string * string option * row_action_style * bool) list)]
+        | Disclosure_group_node { title; is_expanded; children; on_change = _ } ->
+          [%sexp
+            "disclosure-group"
+          , (title : string)
+          , (is_expanded : bool)
+          , (List.map children ~f:fingerprint : string list)]
+        | Photo_picker_node
+            { title
+            ; system_image
+            ; is_title_visible
+            ; is_enabled
+            ; wants_payload
+            ; selected
+            ; on_select = _
+            } ->
+          [%sexp
+            "photo-picker"
+          , (title : string)
+          , (system_image : string option)
+          , (is_title_visible : bool)
+          , (is_enabled : bool)
+          , (wants_payload : bool)
+          , (selected : string option)]
+        | Share_link_node { title; url; is_enabled } ->
+          [%sexp "share-link", (title : string), (url : string), (is_enabled : bool)]
+        | File_exporter_node { title; is_enabled; export } ->
+          [%sexp "file-exporter", (title : string), (is_enabled : bool), (export : file_export)]
+        | File_importer_node { title; allowed_content_types; on_select = _ } ->
+          [%sexp "file-importer", (title : string), (allowed_content_types : string list)]
+        | Camera_capture_node { title; wants_payload; captured; on_capture = _ } ->
+          [%sexp
+            "camera-capture"
+          , (title : string)
+          , (wants_payload : bool)
+          , (captured : string option)]
+        | Custom_view_node { key; kind } ->
+          [%sexp "custom-view", (key : string option), (kind : string)]
+        | Modified_node _ -> assert false
+      in
+      Sexp.to_string ([%sexp (shape : Sexp.t), (modifiers : Sexp.t list)])
+    ;;
+
     let rec mount ~schedule_event node =
       let node, modifiers = unwrap_modifiers node in
       let kind = backend_kind node in
       let t =
         { kind
         ; view = Backend.create kind
+        ; fingerprint = fingerprint_parts node modifiers
         ; schedule_event
         ; children = []
         ; modifier_children = []
@@ -358,7 +1513,49 @@ module Renderer = struct
       patch_same_kind t node modifiers;
       t
 
+    (* Skipping a patch also skips callback refresh. Only nodes whose callbacks are
+       represented in their fingerprint can safely use this path. *)
+    and can_skip_patch_when_unchanged = function
+      | Text _
+      | Image_node _
+      | List_row_node _
+      | Progress_view_node _
+      | Spacer_node
+      | Divider_node
+      | Custom_view_node _ -> true
+      | Button_node _
+      | Text_field_node _
+      | Toggle_node _
+      | Text_editor_node _
+      | Stack_node _
+      | Z_stack_node _
+      | Form_node _
+      | Scroll_view_node _
+      | List_node _
+      | Navigation_stack_node _
+      | Navigation_path_stack_node _
+      | Navigation_link_node _
+      | Navigation_split_node _
+      | Adaptive_layout_node _
+      | Section_node _
+      | Tab_view_node _
+      | Sidebar_split_node _
+      | Picker_node _
+      | Slider_node _
+      | Stepper_node _
+      | Date_picker_node _
+      | Color_picker_node _
+      | Menu_node _
+      | Disclosure_group_node _
+      | Photo_picker_node _
+      | Share_link_node _
+      | File_exporter_node _
+      | File_importer_node _
+      | Camera_capture_node _
+      | Modified_node _ -> false
+
     and patch_same_kind t node modifiers =
+      t.fingerprint <- fingerprint_parts node modifiers;
       let replace_children children =
         List.iter t.children ~f:(fun child -> destroy child.mounted);
         t.children <- children;
@@ -368,23 +1565,44 @@ module Renderer = struct
           (List.map children ~f:(fun child -> child.mounted.view))
       in
       let rendered_modifiers = reconcile_modifiers t modifiers in
-      Backend.set_modifiers
-        t.view
-        ~schedule_event:t.schedule_event
-        rendered_modifiers;
       (match node with
        | Text { text; attributes } ->
          Backend.set_text t.view text;
          Backend.set_text_attributes t.view attributes;
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
+         Backend.set_enabled t.view true;
          replace_children []
-       | Button_node { title; on_click } ->
+       | Button_node { title; system_image; subtitle; is_title_visible; is_enabled; on_click } ->
          Backend.set_text t.view title;
-         Backend.set_on_click t.view (Some (fun () -> t.schedule_event on_click));
+         Backend.set_system_image t.view system_image;
+         Backend.set_button_subtitle t.view subtitle;
+         Backend.set_title_visible t.view is_title_visible;
+         Backend.set_enabled t.view is_enabled;
+         Backend.set_on_click
+           t.view
+           (if is_enabled then Some (fun () -> t.schedule_event on_click) else None);
          Backend.set_on_change t.view None;
          replace_children []
-       | Text_field_node { text; placeholder; on_change } ->
+       | Text_field_node { text; placeholder; style; is_secure; on_change; on_submit } ->
+         Backend.set_text t.view text;
+         Backend.set_placeholder t.view placeholder;
+         Backend.set_text_field_style t.view style;
+         Backend.set_text_field_secure t.view is_secure;
+         Backend.set_on_click
+           t.view
+           (Option.map on_submit ~f:(fun on_submit ->
+              fun () -> t.schedule_event on_submit));
+         Backend.set_on_change
+           t.view
+           (Some (fun text -> t.schedule_event (on_change text)));
+         replace_children []
+       | Toggle_node { title; is_on; on_change } ->
+         Backend.set_text t.view title;
+         Backend.set_toggle t.view ~is_on ~on_change:(fun is_on ->
+           t.schedule_event (on_change is_on));
+         replace_children []
+       | Text_editor_node { text; placeholder; on_change } ->
          Backend.set_text t.view text;
          Backend.set_placeholder t.view placeholder;
          Backend.set_on_click t.view None;
@@ -392,8 +1610,26 @@ module Renderer = struct
            t.view
            (Some (fun text -> t.schedule_event (on_change text)));
          replace_children []
+       | Progress_view_node { value } ->
+         Backend.set_progress t.view ~value;
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         Backend.set_enabled t.view true;
+         replace_children []
        | Stack_node { spacing; children; _ } ->
          Backend.set_spacing t.view spacing;
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         reconcile_positional t children
+       | Z_stack_node children ->
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         reconcile_positional t children
+       | Spacer_node | Divider_node ->
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Form_node children ->
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
          reconcile_positional t children
@@ -401,20 +1637,101 @@ module Renderer = struct
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
          reconcile_positional t [ child ]
-       | List_node rows ->
+       | List_node { rows; on_refresh; on_delete; on_move; edit_mode } ->
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
+         Backend.set_list_behavior
+           t.view
+           ~on_refresh:(Option.map on_refresh ~f:(fun eff -> fun () -> t.schedule_event eff))
+           ~on_delete:
+             (Option.map on_delete ~f:(fun on_delete ->
+                fun index -> t.schedule_event (on_delete index)))
+           ~on_move:
+             (Option.map on_move ~f:(fun on_move ->
+                fun ~from_index ~to_index ->
+                  t.schedule_event (on_move ~from_index ~to_index)))
+           ~edit_mode;
          reconcile_keyed t rows
        | Navigation_stack_node children ->
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
          reconcile_positional t children
+       | Navigation_path_stack_node { path; on_path_change; root; destinations } ->
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         Backend.set_navigation_path_stack
+           t.view
+           ~path
+           ~on_path_change:
+             (Some (fun path -> t.schedule_event (on_path_change path)))
+           ~destinations:(List.map destinations ~f:(fun destination -> destination.key));
+         reconcile_keyed t ({ key = "__root__"; node = root } :: destinations)
+       | Navigation_link_node { label; destination; on_activate; on_deactivate } ->
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         Backend.set_navigation_link_callbacks
+           t.view
+           ~on_activate:(Option.map on_activate ~f:(fun eff -> fun () -> t.schedule_event eff))
+           ~on_deactivate:
+             (Option.map on_deactivate ~f:(fun eff -> fun () -> t.schedule_event eff));
+         reconcile_positional t [ label; destination ]
+       | Navigation_split_node { sidebar; content; detail } ->
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         reconcile_positional t [ sidebar; content; detail ]
+       | Adaptive_layout_node { compact; regular } ->
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         reconcile_positional t [ compact; regular ]
        | Tab_view_node { selected; on_select; tabs } ->
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
          reconcile_tabs t ~selected ~on_select tabs
-       | Image_node name ->
+       | Sidebar_split_node
+           { title
+           ; compact_top_bar_visible
+           ; selected
+           ; on_select
+           ; tabs
+           ; header_action
+           ; actions
+           ; bottom_search_placeholder
+           ; bottom_search_text
+           ; bottom_search_on_change
+           ; bottom_action
+           } ->
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         reconcile_tabs t ~selected ~on_select tabs;
+         let render_action (action : sidebar_action) =
+           { id = action.id
+           ; title = action.title
+           ; system_image = action.system_image
+           ; on_click = (fun () -> t.schedule_event action.on_click)
+           ; menu_actions =
+               List.map action.menu_actions ~f:(fun menu_action ->
+                 { title = menu_action.title
+                 ; system_image = menu_action.system_image
+                 ; style = menu_action.style
+                 ; on_click = (fun () -> t.schedule_event menu_action.on_click)
+                 })
+           }
+         in
+         Backend.set_sidebar_shell
+           t.view
+           ~title
+           ~compact_top_bar_visible
+           ~header_action:(Option.map header_action ~f:render_action)
+           ~actions:(List.map actions ~f:render_action)
+           ~bottom_search_placeholder
+           ~bottom_search_text
+           ~bottom_search_on_change:
+             (Option.map bottom_search_on_change ~f:(fun on_change ->
+                fun text -> t.schedule_event (on_change text)))
+           ~bottom_action:(Option.map bottom_action ~f:render_action)
+       | Image_node { name; source } ->
          Backend.set_text t.view name;
+         Backend.set_image_source t.view source;
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
          replace_children []
@@ -422,15 +1739,25 @@ module Renderer = struct
            { title
            ; subtitle
            ; trailing_text
+           ; leading_system_image
+           ; preview_image_path
+           ; content_style
+           ; accessory
            ; title_strikethrough
+           ; on_click
            ; leading_button
            ; swipe_actions
+           ; menu_actions
            } ->
          Backend.set_list_row
            t.view
            ~title
            ~subtitle
            ~trailing_text
+           ~leading_system_image
+           ~preview_image_path
+           ~content_style
+           ~accessory
            ~title_strikethrough
            ~leading_button:
              (Option.map leading_button ~f:(fun leading_button ->
@@ -446,15 +1773,192 @@ module Renderer = struct
                 ; system_image = action.system_image
                 ; style = action.style
                 ; on_click = (fun () -> t.schedule_event action.on_click)
+                }))
+           ~menu_actions:
+             (List.map menu_actions ~f:(fun action ->
+                { title = action.title
+                ; system_image = action.system_image
+                ; style = action.style
+                ; on_click = (fun () -> t.schedule_event action.on_click)
                 }));
+         Backend.set_on_click
+           t.view
+           (Option.map on_click ~f:(fun on_click -> fun () -> t.schedule_event on_click));
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Section_node { key = _; title; children } ->
+         Backend.set_section t.view ~title;
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
+         reconcile_positional t children
+       | Picker_node { title; selected; on_select; options } ->
+         Backend.set_picker
+           t.view
+           ~title
+           ~selected
+           ~on_select:(Some (fun id -> t.schedule_event (on_select id)))
+           options;
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Slider_node { title; value; min; max; on_change } ->
+         Backend.set_slider
+           t.view
+           ~title
+           ~value
+           ~min
+           ~max
+           ~on_change:(Some (fun value -> t.schedule_event (on_change value)));
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Stepper_node { title; value; min; max; step; on_change } ->
+         Backend.set_stepper
+           t.view
+           ~title
+           ~value
+           ~min
+           ~max
+           ~step
+           ~on_change:(Some (fun value -> t.schedule_event (on_change value)));
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Date_picker_node { title; selected; on_select } ->
+         Backend.set_date_picker
+           t.view
+           ~title
+           ~selected
+           ~on_select:(Some (fun selected -> t.schedule_event (on_select selected)));
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Color_picker_node { title; selected; on_select } ->
+         Backend.set_color_picker
+           t.view
+           ~title
+           ~selected
+           ~on_select:(Some (fun selected -> t.schedule_event (on_select selected)));
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Menu_node { title; system_image; actions } ->
+         Backend.set_menu t.view ~title ~system_image ~actions ~schedule_event:t.schedule_event;
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Disclosure_group_node { title; is_expanded; on_change; children } ->
+         Backend.set_disclosure_group
+           t.view
+           ~title
+           ~is_expanded
+           ~on_change:(Some (fun is_expanded -> t.schedule_event (on_change is_expanded)));
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         reconcile_positional t children
+       | Photo_picker_node
+           { title; system_image; is_title_visible; is_enabled; wants_payload; selected; on_select } ->
+         Backend.set_text t.view title;
+         Backend.set_system_image t.view system_image;
+         Backend.set_title_visible t.view is_title_visible;
+         Backend.set_enabled t.view is_enabled;
+         Backend.set_image_payload_mode t.view wants_payload;
+         Backend.set_placeholder t.view selected;
+         Backend.set_on_click t.view None;
+         Backend.set_on_change
+           t.view
+           (if is_enabled
+            then Some (fun image_id -> t.schedule_event (on_select image_id))
+            else None);
+         replace_children []
+       | File_exporter_node { title; is_enabled; export } ->
+         Backend.set_text t.view title;
+         Backend.set_enabled t.view is_enabled;
+         Backend.set_file_exporter t.view export;
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | Share_link_node share ->
+         Backend.set_text t.view share.title;
+         Backend.set_enabled t.view share.is_enabled;
+         Backend.set_share_link t.view share;
+         Backend.set_on_click t.view None;
+         Backend.set_on_change t.view None;
+         replace_children []
+       | File_importer_node { title; allowed_content_types; on_select } ->
+         Backend.set_text t.view title;
+         Backend.set_file_importer
+           t.view
+           ~allowed_content_types
+           ~on_select:(Some (fun content -> t.schedule_event (on_select content)));
+         Backend.set_on_click t.view None;
+         replace_children []
+       | Camera_capture_node { title; wants_payload; captured; on_capture } ->
+         Backend.set_text t.view title;
+         Backend.set_image_payload_mode t.view wants_payload;
+         Backend.set_placeholder t.view captured;
+         Backend.set_on_click t.view None;
+         Backend.set_on_change
+           t.view
+           (Some (fun image_id -> t.schedule_event (on_capture image_id)));
          replace_children []
        | Custom_view_node _ ->
          Backend.set_on_click t.view None;
          Backend.set_on_change t.view None;
          replace_children []
-       | Modified_node _ -> assert false)
+       | Modified_node _ -> assert false);
+      Backend.set_modifiers
+        t.view
+        ~schedule_event:t.schedule_event
+        rendered_modifiers
+
+    and rendered_list_row_callbacks
+      t
+      ~on_click
+      ~(leading_button : row_leading_button option)
+      ~(swipe_actions : row_action list)
+      ~(menu_actions : row_action list)
+      =
+      ( Option.map leading_button ~f:(fun leading_button ->
+          { system_image = leading_button.system_image
+          ; selected_system_image = leading_button.selected_system_image
+          ; selected = leading_button.selected
+          ; accessibility_label = leading_button.accessibility_label
+          ; on_click = (fun () -> t.schedule_event leading_button.on_click)
+          })
+      , List.map swipe_actions ~f:(fun action ->
+          { title = action.title
+          ; system_image = action.system_image
+          ; style = action.style
+          ; on_click = (fun () -> t.schedule_event action.on_click)
+          })
+      , List.map menu_actions ~f:(fun action ->
+          { title = action.title
+          ; system_image = action.system_image
+          ; style = action.style
+          ; on_click = (fun () -> t.schedule_event action.on_click)
+          })
+      , Option.map on_click ~f:(fun on_click -> fun () -> t.schedule_event on_click)
+      )
+
+    and refresh_callbacks t node =
+      match node with
+      | List_row_node { on_click; leading_button; swipe_actions; menu_actions; _ } ->
+        let leading_button, swipe_actions, menu_actions, on_click =
+          rendered_list_row_callbacks
+            t
+            ~on_click
+            ~leading_button
+            ~swipe_actions
+            ~menu_actions
+        in
+        Backend.refresh_list_row_callbacks
+          t.view
+          ~on_click
+          ~leading_button
+          ~swipe_actions
+          ~menu_actions
+      | _ -> ()
 
     and update t node =
       let node, modifiers = unwrap_modifiers node in
@@ -466,6 +1970,7 @@ module Renderer = struct
         let replacement = mount ~schedule_event:t.schedule_event node in
         t.kind <- replacement.kind;
         t.view <- replacement.view;
+        t.fingerprint <- replacement.fingerprint;
         t.children <- replacement.children;
         t.modifier_children <- replacement.modifier_children)
 
@@ -473,7 +1978,14 @@ module Renderer = struct
       let original_node = node in
       let base_node, modifiers = unwrap_modifiers node in
       let new_kind = backend_kind base_node in
+      let next_fingerprint = fingerprint_parts base_node modifiers in
       match existing with
+      | Some child
+        when equal_backend_kind child.mounted.kind new_kind
+             && can_skip_patch_when_unchanged base_node
+             && String.equal child.mounted.fingerprint next_fingerprint ->
+        refresh_callbacks child.mounted base_node;
+        child.mounted
       | Some child when equal_backend_kind child.mounted.kind new_kind ->
         patch_same_kind child.mounted base_node modifiers;
         child.mounted
@@ -492,10 +2004,23 @@ module Renderer = struct
         List.mapi modifiers ~f:(fun index modifier ->
           match modifier with
           | Padding insets -> Rendered_padding insets
+          | Regular_material_panel { corner_radius } ->
+            Rendered_regular_material_panel { corner_radius }
           | Frame frame -> Rendered_frame frame
+          | Navigation_title title -> Rendered_navigation_title title
           | Searchable { text; on_change } -> Rendered_searchable { text; on_change }
           | Toolbar items -> Rendered_toolbar items
-          | Sheet { is_presented; content; on_dismiss } ->
+          | Tap_action { on_click } -> Rendered_tap_action { on_click }
+          | Safe_area_inset_bottom { content } ->
+            Hash_set.add used index;
+            let existing =
+              Hashtbl.find old_by_index index
+              |> Option.map ~f:(fun child -> { key = None; mounted = child.mounted })
+            in
+            let mounted = patch_child ~schedule_event:t.schedule_event existing content in
+            next_modifier_children := { index; mounted } :: !next_modifier_children;
+            Rendered_safe_area_inset_bottom { content = mounted.view }
+          | Sheet { is_presented; content; detents; on_dismiss } ->
             let content =
               if is_presented
               then (
@@ -509,7 +2034,45 @@ module Renderer = struct
                 Some mounted.view)
               else None
             in
-            Rendered_sheet { is_presented; content; on_dismiss })
+            Rendered_sheet { is_presented; content; detents; on_dismiss }
+          | Popover { is_presented; content; on_dismiss } ->
+            let content =
+              if is_presented
+              then (
+                Hash_set.add used index;
+                let existing =
+                  Hashtbl.find old_by_index index
+                  |> Option.map ~f:(fun child -> { key = None; mounted = child.mounted })
+                in
+                let mounted = patch_child ~schedule_event:t.schedule_event existing content in
+                next_modifier_children := { index; mounted } :: !next_modifier_children;
+                Some mounted.view)
+              else None
+            in
+            Rendered_popover { is_presented; content; on_dismiss }
+          | Confirmation_dialog { is_presented; title; message; actions; on_dismiss } ->
+            Rendered_confirmation_dialog
+              { is_presented; title; message; actions; on_dismiss }
+          | Alert
+              { is_presented
+              ; title
+              ; message
+              ; text
+              ; placeholder
+              ; on_text_change
+              ; actions
+              ; on_dismiss
+              } ->
+            Rendered_alert
+              { is_presented
+              ; title
+              ; message
+              ; text
+              ; placeholder
+              ; on_text_change
+              ; actions
+              ; on_dismiss
+              })
       in
       List.iter t.modifier_children ~f:(fun child ->
         if not (Hash_set.mem used child.index) then destroy child.mounted);
@@ -584,33 +2147,22 @@ module App = struct
   module Make (Backend : Renderer.Backend) = struct
     module R = Renderer.Make (Backend)
 
-    type t =
-      { driver : node Bonsai_driver.t
-      ; mutable mounted : R.t option
-      }
+    type t = (node, R.t) Bonsai_native.App_driver.t
 
     let create ?optimize ~time_source component =
-      let instrumentation = Bonsai_driver.Instrumentation.default_for_test_handles () in
-      let driver = Bonsai_driver.create ?optimize ~instrumentation ~time_source component in
-      { driver; mounted = None }
+      Bonsai_native.App_driver.create
+        ?optimize
+        ~time_source
+        component
+        ~render:(fun ~schedule_event node -> R.mount ~schedule_event node)
+        ~update:(fun mounted ~schedule_event:_ node ->
+          R.update mounted node;
+          mounted)
     ;;
 
-    let rec flush_and_render t =
-      Bonsai_driver.flush t.driver;
-      let node = Bonsai_driver.result t.driver in
-      (match t.mounted with
-       | None ->
-         t.mounted
-         <- Some (R.mount ~schedule_event:(schedule_event_and_render t) node)
-       | Some mounted -> R.update mounted node);
-      Bonsai_driver.trigger_lifecycles t.driver
+    let flush_and_render = Bonsai_native.App_driver.flush_and_render
 
-    and schedule_event_and_render t event =
-      Bonsai_driver.schedule_event t.driver event;
-      flush_and_render t
-    ;;
-
-    let view t = Option.map t.mounted ~f:R.view
+    let view t = Option.map (Bonsai_native.App_driver.rendered t) ~f:R.view
   end
 end
 
@@ -620,6 +2172,7 @@ module For_testing = struct
       type t =
         { created : int
         ; destroyed : int
+        ; mutations : int
         }
       [@@deriving sexp_of]
     end
@@ -628,17 +2181,70 @@ module For_testing = struct
       { id : int
       ; kind : backend_kind
       ; mutable text : string option
+      ; mutable system_image : string option
+      ; mutable button_subtitle : string option
+      ; mutable is_title_visible : bool
       ; mutable text_attributes : text_attributes
       ; mutable placeholder : string option
+      ; mutable text_field_style : text_field_style
+      ; mutable text_field_secure : bool
+      ; mutable toggle_is_on : bool
+      ; mutable progress_value : float option
+      ; mutable slider_value : float option
+      ; mutable slider_range : (float * float) option
+      ; mutable on_slider_change : (float -> unit) option
+      ; mutable stepper_value : int option
+      ; mutable stepper_range : (int * int) option
+      ; mutable stepper_step : int option
+      ; mutable on_stepper_change : (int -> unit) option
+      ; mutable selected_date : string option
+      ; mutable on_select_date : (string -> unit) option
+      ; mutable selected_color : string option
+      ; mutable on_select_color : (string -> unit) option
+      ; mutable menu_actions : menu_action list
+      ; mutable disclosure_is_expanded : bool
+      ; mutable on_disclosure_change : (bool -> unit) option
       ; mutable children : (string option * view) list
+      ; mutable is_enabled : bool
       ; mutable on_click : (unit -> unit) option
       ; mutable on_change : (string -> unit) option
+      ; mutable on_toggle : (bool -> unit) option
+      ; mutable on_list_refresh : (unit -> unit) option
+      ; mutable on_list_delete : (int -> unit) option
+      ; mutable on_list_move : (from_index:int -> to_index:int -> unit) option
+      ; mutable list_edit_mode : bool
+      ; mutable on_navigation_activate : (unit -> unit) option
+      ; mutable on_navigation_deactivate : (unit -> unit) option
+      ; mutable navigation_path : string list
+      ; mutable navigation_destinations : string list
+      ; mutable on_navigation_path_change : (string list -> unit) option
+      ; mutable navigation_is_active : bool
       ; mutable selected_tab : string option
       ; mutable on_select_tab : (string -> unit) option
       ; mutable tabs : rendered_tab list
+      ; mutable sidebar_title : string option
+      ; mutable sidebar_compact_top_bar_visible : bool
+      ; mutable sidebar_header_action : rendered_sidebar_action option
+      ; mutable sidebar_actions : rendered_sidebar_action list
+      ; mutable sidebar_bottom_search_placeholder : string option
+      ; mutable sidebar_bottom_search_text : string
+      ; mutable sidebar_bottom_search_on_change : (string -> unit) option
+      ; mutable sidebar_bottom_action : rendered_sidebar_action option
+      ; mutable section_title : string option
+      ; mutable picker_title : string option
+      ; mutable picker_selected : string option
+      ; mutable on_select_picker : (string -> unit) option
+      ; mutable picker_options : rendered_picker_option list
+      ; mutable share_link : share_link option
+      ; mutable file_export : file_export option
+      ; mutable allowed_content_types : string list
+      ; mutable on_import_file : (string -> unit) option
+      ; mutable wants_image_payload : bool
+      ; mutable image_source : image_source
       ; mutable list_row : string option
       ; mutable row_leading_button : rendered_row_leading_button option
       ; mutable row_actions : rendered_row_action list
+      ; mutable row_menu_actions : rendered_row_action list
       ; mutable modifiers : view rendered_modifier list
       ; mutable schedule_event : (unit Effect.t -> unit) option
       }
@@ -646,20 +2252,27 @@ module For_testing = struct
     let next_id = ref 0
     let created = ref 0
     let destroyed = ref 0
+    let mutations = ref 0
 
     let reset () =
       next_id := 0;
       created := 0;
-      destroyed := 0
+      destroyed := 0;
+      mutations := 0
     ;;
 
-    let stats () : Stats.t = { created = !created; destroyed = !destroyed }
+    let stats () : Stats.t =
+      { created = !created; destroyed = !destroyed; mutations = !mutations }
+    ;;
 
     let diff_stats (before : Stats.t) (after : Stats.t) : Stats.t =
       { created = after.created - before.created
       ; destroyed = after.destroyed - before.destroyed
+      ; mutations = after.mutations - before.mutations
       }
     ;;
+
+    let mutate () = Int.incr mutations
 
     let create kind =
       Int.incr next_id;
@@ -667,36 +2280,175 @@ module For_testing = struct
       { id = !next_id
       ; kind
       ; text = None
+      ; system_image = None
+      ; button_subtitle = None
+      ; is_title_visible = true
       ; text_attributes = default_text_attributes
       ; placeholder = None
+      ; text_field_style = Rounded_border
+      ; text_field_secure = false
+      ; toggle_is_on = false
+      ; progress_value = None
+      ; slider_value = None
+      ; slider_range = None
+      ; on_slider_change = None
+      ; stepper_value = None
+      ; stepper_range = None
+      ; stepper_step = None
+      ; on_stepper_change = None
+      ; selected_date = None
+      ; on_select_date = None
+      ; selected_color = None
+      ; on_select_color = None
+      ; menu_actions = []
+      ; disclosure_is_expanded = false
+      ; on_disclosure_change = None
       ; children = []
+      ; is_enabled = true
       ; on_click = None
       ; on_change = None
+      ; on_toggle = None
+      ; on_list_refresh = None
+      ; on_list_delete = None
+      ; on_list_move = None
+      ; list_edit_mode = false
+      ; on_navigation_activate = None
+      ; on_navigation_deactivate = None
+      ; navigation_path = []
+      ; navigation_destinations = []
+      ; on_navigation_path_change = None
+      ; navigation_is_active = false
       ; selected_tab = None
       ; on_select_tab = None
       ; tabs = []
+      ; sidebar_title = None
+      ; sidebar_compact_top_bar_visible = true
+      ; sidebar_header_action = None
+      ; sidebar_actions = []
+      ; sidebar_bottom_search_placeholder = None
+      ; sidebar_bottom_search_text = ""
+      ; sidebar_bottom_search_on_change = None
+      ; sidebar_bottom_action = None
+      ; section_title = None
+      ; picker_title = None
+      ; picker_selected = None
+      ; on_select_picker = None
+      ; picker_options = []
+      ; share_link = None
+      ; file_export = None
+      ; allowed_content_types = []
+      ; on_import_file = None
+      ; wants_image_payload = false
+      ; image_source = System_image
       ; list_row = None
       ; row_leading_button = None
       ; row_actions = []
+      ; row_menu_actions = []
       ; modifiers = []
       ; schedule_event = None
       }
     ;;
 
     let destroy _ = Int.incr destroyed
-    let set_text view text = view.text <- Some text
-    let set_text_attributes view attributes = view.text_attributes <- attributes
-    let set_placeholder view placeholder = view.placeholder <- placeholder
-    let set_spacing _view _spacing = ()
+
+    let set_text view text =
+      mutate ();
+      view.text <- Some text
+    ;;
+
+    let set_system_image view system_image =
+      mutate ();
+      view.system_image <- system_image
+    ;;
+
+    let set_button_subtitle view subtitle =
+      mutate ();
+      view.button_subtitle <- subtitle
+    ;;
+
+    let set_title_visible view is_visible =
+      mutate ();
+      view.is_title_visible <- is_visible
+    ;;
+
+    let set_text_attributes view attributes =
+      mutate ();
+      view.text_attributes <- attributes
+    ;;
+
+    let set_placeholder view placeholder =
+      mutate ();
+      view.placeholder <- placeholder
+    ;;
+
+    let set_text_field_style view style =
+      mutate ();
+      view.text_field_style <- style
+    ;;
+
+    let set_text_field_secure view is_secure =
+      mutate ();
+      view.text_field_secure <- is_secure
+    ;;
+
+    let set_toggle view ~is_on ~on_change =
+      mutate ();
+      view.toggle_is_on <- is_on;
+      view.on_toggle <- Some on_change
+    ;;
+
+    let set_progress view ~value =
+      mutate ();
+      view.progress_value <- Some value
+    ;;
+
+    let set_spacing _view _spacing = mutate ()
+
+    let set_enabled view is_enabled =
+      mutate ();
+      view.is_enabled <- is_enabled
+    ;;
 
     let set_children view ~keyed children =
+      mutate ();
       view.children <- List.zip_exn keyed children
     ;;
 
+    let set_list_behavior view ~on_refresh ~on_delete ~on_move ~edit_mode =
+      mutate ();
+      view.on_list_refresh <- on_refresh;
+      view.on_list_delete <- on_delete;
+      view.on_list_move <- on_move;
+      view.list_edit_mode <- edit_mode
+    ;;
+
     let set_tabs view ~selected ~on_select tabs =
+      mutate ();
       view.selected_tab <- Some selected;
       view.on_select_tab <- on_select;
       view.tabs <- tabs
+    ;;
+
+    let set_sidebar_shell
+      view
+      ~title
+      ~compact_top_bar_visible
+      ~header_action
+      ~actions
+      ~bottom_search_placeholder
+      ~bottom_search_text
+      ~bottom_search_on_change
+      ~bottom_action
+      =
+      mutate ();
+      view.sidebar_title <- title;
+      view.sidebar_compact_top_bar_visible <- compact_top_bar_visible;
+      view.sidebar_header_action <- header_action;
+      view.sidebar_actions <- actions;
+      view.sidebar_bottom_search_placeholder <- bottom_search_placeholder;
+      view.sidebar_bottom_search_text <- bottom_search_text;
+      view.sidebar_bottom_search_on_change <- bottom_search_on_change;
+      view.sidebar_bottom_action <- bottom_action
     ;;
 
     let set_list_row
@@ -704,10 +2456,16 @@ module For_testing = struct
       ~title
       ~subtitle
       ~trailing_text
+      ~leading_system_image
+      ~preview_image_path
+      ~content_style
+      ~accessory
       ~title_strikethrough
       ~(leading_button : rendered_row_leading_button option)
       ~(swipe_actions : rendered_row_action list)
+      ~(menu_actions : rendered_row_action list)
       =
+      mutate ();
       let leading =
         match leading_button with
         | None -> "leading=none"
@@ -728,51 +2486,237 @@ module For_testing = struct
           action.title ^ ":" ^ style)
         |> String.concat ~sep:","
       in
+      let menu_actions_text =
+        menu_actions
+        |> List.map ~f:(fun action ->
+          let style =
+            match action.style with
+            | Default -> "default"
+            | Destructive -> "destructive"
+          in
+          action.title ^ ":" ^ style)
+        |> String.concat ~sep:","
+      in
       view.row_leading_button <- leading_button;
       view.row_actions <- swipe_actions;
+      view.row_menu_actions <- menu_actions;
       view.list_row
       <- Some
            (sprintf
-              " title=%s subtitle=%s trailing=%s strikethrough=%s %s actions=[%s]"
+              " title=%s subtitle=%s trailing=%s style=%s accessory=%s strikethrough=%s leading-image=%s preview-image=%s %s actions=[%s] menu=[%s]"
               (Sexp.to_string_hum ([%sexp_of: string] title))
               (Sexp.to_string_hum ([%sexp_of: string option] subtitle))
               (Sexp.to_string_hum ([%sexp_of: string option] trailing_text))
+              (Sexp.to_string_hum ([%sexp_of: list_row_content_style] content_style))
+              (Sexp.to_string_hum ([%sexp_of: list_row_accessory] accessory))
               (Bool.to_string title_strikethrough)
+              (Option.value leading_system_image ~default:"none")
+              (Option.value preview_image_path ~default:"none")
               leading
-              actions)
+              actions
+              menu_actions_text)
     ;;
 
-    let set_on_click view on_click = view.on_click <- on_click
-    let set_on_change view on_change = view.on_change <- on_change
+    let refresh_list_row_callbacks
+      view
+      ~on_click
+      ~leading_button
+      ~swipe_actions
+      ~menu_actions
+      =
+      view.on_click <- on_click;
+      view.on_change <- None;
+      view.row_leading_button <- leading_button;
+      view.row_actions <- swipe_actions;
+      view.row_menu_actions <- menu_actions
+    ;;
+
+    let set_navigation_link_callbacks view ~on_activate ~on_deactivate =
+      view.on_navigation_activate <- on_activate;
+      view.on_navigation_deactivate <- on_deactivate
+    ;;
+
+    let set_section view ~title =
+      mutate ();
+      view.section_title <- title
+    ;;
+
+    let set_picker view ~title ~selected ~on_select options =
+      mutate ();
+      view.picker_title <- Some title;
+      view.picker_selected <- Some selected;
+      view.on_select_picker <- on_select;
+      view.picker_options <- options
+    ;;
+
+    let set_slider view ~title ~value ~min ~max ~on_change =
+      mutate ();
+      view.text <- Some title;
+      view.slider_value <- Some value;
+      view.slider_range <- Some (min, max);
+      view.on_slider_change <- on_change
+    ;;
+
+    let set_stepper view ~title ~value ~min ~max ~step ~on_change =
+      mutate ();
+      view.text <- Some title;
+      view.stepper_value <- Some value;
+      view.stepper_range <- Some (min, max);
+      view.stepper_step <- Some step;
+      view.on_stepper_change <- on_change
+    ;;
+
+    let set_date_picker view ~title ~selected ~on_select =
+      mutate ();
+      view.text <- Some title;
+      view.selected_date <- Some selected;
+      view.on_select_date <- on_select
+    ;;
+
+    let set_color_picker view ~title ~selected ~on_select =
+      mutate ();
+      view.text <- Some title;
+      view.selected_color <- Some selected;
+      view.on_select_color <- on_select
+    ;;
+
+    let set_menu view ~title ~system_image ~actions ~schedule_event:_ =
+      mutate ();
+      view.text <- Some title;
+      view.system_image <- system_image;
+      view.menu_actions <- actions
+    ;;
+
+    let set_disclosure_group view ~title ~is_expanded ~on_change =
+      mutate ();
+      view.text <- Some title;
+      view.disclosure_is_expanded <- is_expanded;
+      view.on_disclosure_change <- on_change
+    ;;
+
+    let set_navigation_path_stack view ~path ~on_path_change ~destinations =
+      mutate ();
+      view.navigation_path <- path;
+      view.navigation_destinations <- destinations;
+      view.on_navigation_path_change <- on_path_change
+    ;;
+
+    let set_file_exporter view export =
+      mutate ();
+      view.file_export <- Some export
+    ;;
+
+    let set_share_link view share_link =
+      mutate ();
+      view.share_link <- Some share_link
+    ;;
+
+    let set_file_importer view ~allowed_content_types ~on_select =
+      mutate ();
+      view.allowed_content_types <- allowed_content_types;
+      view.on_import_file <- on_select
+    ;;
+
+    let set_image_payload_mode view wants_payload =
+      mutate ();
+      view.wants_image_payload <- wants_payload
+    ;;
+
+    let set_image_source view source =
+      mutate ();
+      view.image_source <- source
+    ;;
+
+    let set_on_click view on_click =
+      mutate ();
+      view.on_click <- on_click
+    ;;
+
+    let set_on_change view on_change =
+      mutate ();
+      view.on_change <- on_change
+    ;;
+
     let set_modifiers view ~schedule_event modifiers =
+      mutate ();
       view.modifiers <- modifiers;
-      view.schedule_event <- Some schedule_event
+      view.schedule_event <- Some schedule_event;
+      (match
+         List.find_map modifiers ~f:(function
+           | Rendered_tap_action { on_click } -> Some on_click
+           | _ -> None)
+       with
+       | None -> ()
+       | Some on_click -> view.on_click <- Some (fun () -> schedule_event on_click))
     ;;
 
     let kind_name = function
       | Label -> "label"
       | Button -> "button"
       | Text_field -> "text-field"
+      | Text_editor -> "text-editor"
+      | Toggle -> "toggle"
       | Stack Vertical -> "stack(vertical)"
       | Stack Horizontal -> "stack(horizontal)"
+      | Z_stack -> "zstack"
+      | Spacer -> "spacer"
+      | Divider -> "divider"
+      | Form -> "form"
       | Scroll_view -> "scroll-view"
       | List -> "list"
       | Navigation_stack -> "navigation-stack"
+      | Navigation_path_stack -> "navigation-path-stack"
+      | Navigation_link -> "navigation-link"
+      | Navigation_split -> "navigation-split"
+      | Adaptive_layout -> "adaptive-layout"
       | Tab_view -> "tab-view"
+      | Sidebar_split -> "sidebar-split"
       | Image -> "image"
       | List_row -> "list-row"
+      | Section -> "section"
+      | Picker -> "picker"
+      | Slider -> "slider"
+      | Stepper -> "stepper"
+      | Date_picker -> "date-picker"
+      | Color_picker -> "color-picker"
+      | Menu -> "menu"
+      | Disclosure_group -> "disclosure-group"
+      | Photo_picker -> "photo-picker"
+      | Share_link -> "share-link"
+      | File_exporter -> "file-exporter"
+      | File_importer -> "file-importer"
+      | Camera_capture -> "camera-capture"
+      | Progress_view -> "progress-view"
       | Custom_view kind -> "custom(" ^ kind ^ ")"
     ;;
 
     let modifier_name = function
       | Rendered_padding _ -> "padding"
+      | Rendered_regular_material_panel _ -> "panel"
       | Rendered_frame _ -> "frame"
+      | Rendered_navigation_title _ -> "navigation-title"
       | Rendered_searchable _ -> "searchable"
       | Rendered_toolbar _ -> "toolbar"
+      | Rendered_tap_action _ -> "tap-action"
+      | Rendered_safe_area_inset_bottom _ -> "safe-area-inset-bottom"
       | Rendered_sheet _ -> "sheet"
+      | Rendered_popover _ -> "popover"
+      | Rendered_confirmation_dialog _ -> "confirmation-dialog"
+      | Rendered_alert _ -> "alert"
     ;;
 
-    let rec show_lines ?key view ~indent =
+    let rec active_navigation_destination view =
+      match view.kind, view.navigation_is_active, view.children with
+      | Navigation_link, true, [ _; (_, destination) ] -> Some destination
+      | _ ->
+        List.find_map view.children ~f:(fun (_, child) -> active_navigation_destination child)
+
+    and visible_view view =
+      match active_navigation_destination view with
+      | None -> view
+      | Some destination -> visible_view destination
+
+    and show_lines ?key view ~indent =
       let spaces = String.make indent ' ' in
       let key =
         match key with
@@ -784,6 +2728,19 @@ module For_testing = struct
         | None -> ""
         | Some text -> " text=" ^ Sexp.to_string_hum ([%sexp_of: string] text)
       in
+      let enabled = if view.is_enabled then "" else " disabled" in
+      let system_image =
+        match view.system_image with
+        | None -> ""
+        | Some system_image -> " image=" ^ system_image
+      in
+      let button_subtitle =
+        match view.kind, view.button_subtitle with
+        | Button, Some subtitle ->
+          " subtitle=" ^ Sexp.to_string_hum ([%sexp_of: string option] (Some subtitle))
+        | _ -> ""
+      in
+      let title_visibility = if view.is_title_visible then "" else " title-hidden" in
       let text_attributes =
         if equal_text_attributes view.text_attributes default_text_attributes
         then ""
@@ -792,10 +2749,147 @@ module For_testing = struct
           " text_attributes=" ^ Sexp.to_string_hum sexp)
       in
       let placeholder =
-        match view.placeholder with
-        | None -> ""
-        | Some placeholder ->
+        match view.kind, view.placeholder with
+        | Photo_picker, _ -> ""
+        | _, None -> ""
+        | _, Some placeholder ->
           " placeholder=" ^ Sexp.to_string_hum ([%sexp_of: string] placeholder)
+      in
+      let text_field_style =
+        match view.kind with
+        | Text_field ->
+          " style=" ^ Sexp.to_string_hum ([%sexp_of: text_field_style] view.text_field_style)
+        | _ -> ""
+      in
+      let text_field_secure =
+        match view.kind, view.text_field_secure with
+        | Text_field, true -> " secure"
+        | _ -> ""
+      in
+      let toggle_selected =
+        match view.kind with
+        | Toggle -> " selected=" ^ Bool.to_string view.toggle_is_on
+        | _ -> ""
+      in
+      let progress =
+        match view.kind, view.progress_value with
+        | Progress_view, Some value -> " progress=" ^ Float.to_string value
+        | _ -> ""
+      in
+      let list_behavior =
+        match view.kind with
+        | List ->
+          let flags =
+            List.filter_opt
+              [ (if view.list_edit_mode then Some "edit-mode" else None)
+              ; (if Option.is_some view.on_list_refresh then Some "refreshable" else None)
+              ; (if Option.is_some view.on_list_delete then Some "on-delete" else None)
+              ; (if Option.is_some view.on_list_move then Some "on-move" else None)
+              ]
+          in
+          if List.is_empty flags then "" else " " ^ String.concat ~sep:" " flags
+        | _ -> ""
+      in
+      let slider =
+        match view.kind, view.slider_value, view.slider_range with
+        | Slider, Some value, Some (min, max) ->
+          sprintf " value=%g range=%g..%g" value min max
+        | _ -> ""
+      in
+      let stepper =
+        match view.kind, view.stepper_value, view.stepper_range, view.stepper_step with
+        | Stepper, Some value, Some (min, max), Some step ->
+          sprintf " value=%d range=%d..%d step=%d" value min max step
+        | _ -> ""
+      in
+      let date_picker =
+        match view.kind, view.selected_date with
+        | Date_picker, Some selected -> " selected=" ^ selected
+        | _ -> ""
+      in
+      let color_picker =
+        match view.kind, view.selected_color with
+        | Color_picker, Some selected -> " selected=" ^ selected
+        | _ -> ""
+      in
+      let menu =
+        match view.kind, view.menu_actions with
+        | Menu, actions ->
+          let action_text =
+            actions
+            |> List.map ~f:(fun (action : menu_action) ->
+              let image = Option.value action.system_image ~default:"none" in
+              let style =
+                match action.style with
+                | Default -> "default"
+                | Destructive -> "destructive"
+              in
+              sprintf
+                "%s:%s:%s:%s:%s"
+                action.id
+                action.title
+                image
+                style
+                (if action.is_enabled then "enabled" else "disabled"))
+            |> String.concat ~sep:","
+          in
+          " actions=[" ^ action_text ^ "]"
+        | _ -> ""
+      in
+      let disclosure =
+        match view.kind with
+        | Disclosure_group -> " expanded=" ^ Bool.to_string view.disclosure_is_expanded
+        | _ -> ""
+      in
+      let navigation_path =
+        match view.kind with
+        | Navigation_path_stack ->
+          " path=["
+          ^ String.concat ~sep:"," view.navigation_path
+          ^ "] destinations=["
+          ^ String.concat ~sep:"," view.navigation_destinations
+          ^ "]"
+        | _ -> ""
+      in
+      let photo_picker =
+        match view.kind with
+        | Photo_picker ->
+          " selected=" ^ Sexp.to_string_hum ([%sexp_of: string option] view.placeholder)
+        | _ -> ""
+      in
+      let camera_capture =
+        match view.kind with
+        | Camera_capture ->
+          " captured=" ^ Sexp.to_string_hum ([%sexp_of: string option] view.placeholder)
+        | _ -> ""
+      in
+      let file_exporter =
+        match view.file_export with
+        | Some export ->
+          sprintf
+            " filename=%s content_type=%s"
+            export.filename
+            export.content_type
+        | None -> ""
+      in
+      let share_link =
+        match view.share_link with
+        | Some share_link -> " url=" ^ share_link.url
+        | None -> ""
+      in
+      let file_importer =
+        match view.kind with
+        | File_importer ->
+          " allowed_content_types=["
+          ^ String.concat ~sep:"," view.allowed_content_types
+          ^ "]"
+        | _ -> ""
+      in
+      let payload = if view.wants_image_payload then " payload" else "" in
+      let image_source =
+        match view.kind, view.image_source with
+        | Image, File_image -> " source=file"
+        | _ -> ""
       in
       let modifiers =
         match view.modifiers with
@@ -805,39 +2899,331 @@ module For_testing = struct
           ^ String.concat ~sep:"," (List.map modifiers ~f:modifier_name)
           ^ "]"
       in
+      let panel =
+        match
+          List.find_map view.modifiers ~f:(function
+            | Rendered_regular_material_panel { corner_radius } -> Some corner_radius
+            | _ -> None)
+        with
+        | None -> ""
+        | Some corner_radius ->
+          sprintf " panel=regular-material corner-radius=%g" corner_radius
+      in
+      let toolbar =
+        match
+          List.find_map view.modifiers ~f:(function
+            | Rendered_toolbar items -> Some items
+            | _ -> None)
+        with
+        | None -> ""
+        | Some items ->
+          let item_text =
+            items
+            |> List.map ~f:(fun (item : toolbar_item) ->
+              let system_image =
+                match item.system_image with
+                | None -> ""
+                | Some system_image -> ":image=" ^ system_image
+              in
+              let menu =
+                match item.menu_actions with
+                | [] -> ""
+                | menu_actions ->
+                  let action_text =
+                    menu_actions
+                    |> List.map ~f:(fun (action : toolbar_menu_action) ->
+                      let system_image =
+                        Option.value action.system_image ~default:"none"
+                      in
+                      let style =
+                        match action.style with
+                        | Default -> "default"
+                        | Destructive -> "destructive"
+                      in
+                      action.title ^ ":" ^ system_image ^ ":" ^ style)
+                    |> String.concat ~sep:","
+                  in
+                  ":menu=[" ^ action_text ^ "]"
+              in
+              sprintf
+                "%s:%s:%s%s%s%s"
+                item.id
+                item.title
+                (if item.is_enabled then "enabled" else "disabled")
+                system_image
+                (if item.is_title_visible then "" else ":title-hidden")
+                menu)
+            |> String.concat ~sep:","
+          in
+          " toolbar=[" ^ item_text ^ "]"
+      in
+      let navigation_title =
+        match
+          List.find_map view.modifiers ~f:(function
+            | Rendered_navigation_title title -> Some title
+            | _ -> None)
+        with
+        | None -> ""
+        | Some title -> " navigation-title=" ^ title
+      in
+      let alert =
+        match
+          List.find_map view.modifiers ~f:(function
+            | Rendered_alert
+                { is_presented = true
+                ; title
+                ; message
+                ; text
+                ; placeholder
+                ; actions
+                ; _
+                } ->
+              Some (title, message, text, placeholder, actions)
+            | _ -> None)
+        with
+        | None -> ""
+        | Some (title, message, text, placeholder, actions) ->
+          let role_name = function
+            | Alert_default -> "default"
+            | Alert_cancel -> "cancel"
+            | Alert_destructive -> "destructive"
+          in
+          let action_text =
+            actions
+            |> List.map ~f:(fun (action : alert_action) ->
+              sprintf
+                "%s:%s:%s:%s"
+                action.id
+                action.title
+                (role_name action.role)
+                (if action.is_enabled then "enabled" else "disabled"))
+            |> String.concat ~sep:","
+          in
+          " alert="
+          ^ title
+          ^ " message="
+          ^ Sexp.to_string_hum ([%sexp_of: string option] message)
+          ^ " text="
+          ^ Sexp.to_string_hum ([%sexp_of: string option] text)
+          ^ " placeholder="
+          ^ Sexp.to_string_hum ([%sexp_of: string option] placeholder)
+          ^ " actions=["
+          ^ action_text
+          ^ "]"
+      in
+      let sheet_detents =
+        match
+          List.find_map view.modifiers ~f:(function
+            | Rendered_sheet { detents = _ :: _ as detents; _ } -> Some detents
+            | _ -> None)
+        with
+        | None -> ""
+        | Some detents ->
+          let detent_name = function
+            | Medium -> "medium"
+            | Large -> "large"
+            | Fraction fraction -> sprintf "fraction:%g" fraction
+            | Height height -> sprintf "height:%g" height
+          in
+          " sheet-detents=["
+          ^ String.concat ~sep:"," (List.map detents ~f:detent_name)
+          ^ "]"
+      in
+      let confirmation_dialog =
+        match
+          List.find_map view.modifiers ~f:(function
+            | Rendered_confirmation_dialog
+                { is_presented = true; title; message; actions; _ } ->
+              Some (title, message, actions)
+            | _ -> None)
+        with
+        | None -> ""
+        | Some (title, message, actions) ->
+          let role_name = function
+            | Alert_default -> "default"
+            | Alert_cancel -> "cancel"
+            | Alert_destructive -> "destructive"
+          in
+          let action_text =
+            actions
+            |> List.map ~f:(fun (action : alert_action) ->
+              sprintf
+                "%s:%s:%s:%s"
+                action.id
+                action.title
+                (role_name action.role)
+                (if action.is_enabled then "enabled" else "disabled"))
+            |> String.concat ~sep:","
+          in
+          " confirmation-dialog="
+          ^ title
+          ^ " message="
+          ^ Sexp.to_string_hum ([%sexp_of: string option] message)
+          ^ " actions=["
+          ^ action_text
+          ^ "]"
+      in
+      let popover =
+        match
+          List.find_map view.modifiers ~f:(function
+            | Rendered_popover { is_presented = true; _ } -> Some ()
+            | _ -> None)
+        with
+        | None -> ""
+        | Some () -> " popover=true"
+      in
       let selected =
         match view.selected_tab with
         | None -> ""
         | Some selected -> " selected=" ^ selected
       in
+      let tab_name (tab : rendered_tab) =
+        let image =
+          match tab.system_image with
+          | None -> ""
+          | Some image -> ":" ^ image
+        in
+        let role =
+          match tab.role with
+          | None -> ""
+          | Some Search -> ":search"
+        in
+        tab.id ^ ":" ^ tab.title ^ image ^ role
+      in
       let tabs =
-        match view.tabs with
-        | [] -> ""
-        | tabs ->
-          let tab_name (tab : rendered_tab) =
-            let image =
-              match tab.system_image with
-              | None -> ""
-              | Some image -> ":" ^ image
-            in
-            let role =
-              match tab.role with
-              | None -> ""
-              | Some Search -> ":search"
-            in
-            tab.id ^ ":" ^ tab.title ^ image ^ role
-          in
+        match view.kind, view.tabs with
+        | _, [] -> ""
+        | Sidebar_split, tabs ->
+          " routes=[" ^ String.concat ~sep:"," (List.map tabs ~f:tab_name) ^ "]"
+        | _, tabs ->
           " tabs=[" ^ String.concat ~sep:"," (List.map tabs ~f:tab_name) ^ "]"
+      in
+      let compact_top_bar =
+        match view.kind with
+        | Sidebar_split when view.sidebar_compact_top_bar_visible ->
+          let title = Option.value view.sidebar_title ~default:"Menu" in
+          " sidebar-drawer=full-screen sidebar-padding=12 sidebar-header-title="
+          ^ title
+          ^ " sidebar-primary-row-height=52 sidebar-selected-corner-radius=12"
+          ^ " sidebar-search-style=liquid-glass compact-top-bar=chatgpt-like-menu"
+          ^ " header-button-chrome=liquid-glass"
+        | Sidebar_split -> " compact-top-bar=hidden"
+        | _ -> ""
+      in
+      let sidebar_action_name (action : rendered_sidebar_action) =
+        let image =
+          match action.system_image with
+          | None -> ""
+          | Some image -> ":" ^ image
+        in
+        let menu =
+          match action.menu_actions with
+          | [] -> ""
+          | menu_actions ->
+            ":menu=["
+            ^ String.concat
+                ~sep:","
+                (List.map menu_actions ~f:(fun menu_action ->
+                   let style =
+                     match menu_action.style with
+                     | Default -> "default"
+                     | Destructive -> "destructive"
+                   in
+                   menu_action.title ^ ":" ^ style))
+            ^ "]"
+        in
+        action.id ^ ":" ^ action.title ^ image ^ menu
+      in
+      let sidebar_header_action =
+        match view.kind, view.sidebar_header_action with
+        | Sidebar_split, Some action ->
+          " sidebar-header-action=" ^ sidebar_action_name action
+        | _ -> ""
+      in
+      let sidebar_actions =
+        match view.kind, view.sidebar_actions with
+        | Sidebar_split, (_ :: _ as actions) ->
+          " sidebar-actions=["
+          ^ String.concat ~sep:"," (List.map actions ~f:sidebar_action_name)
+          ^ "]"
+        | _ -> ""
+      in
+      let sidebar_bottom_search =
+        match view.kind, view.sidebar_bottom_search_placeholder with
+        | Sidebar_split, Some placeholder ->
+          " sidebar-bottom-search="
+          ^ placeholder
+          ^ " text="
+          ^ String.escaped view.sidebar_bottom_search_text
+        | _ -> ""
+      in
+      let sidebar_bottom_action =
+        match view.kind, view.sidebar_bottom_action with
+        | Sidebar_split, Some action ->
+          " sidebar-bottom-action=" ^ sidebar_action_name action
+        | _ -> ""
+      in
+      let section =
+        match view.section_title with
+        | None -> ""
+        | Some title -> " title=" ^ Sexp.to_string_hum ([%sexp_of: string] title)
+      in
+      let picker =
+        match view.picker_title, view.picker_selected with
+        | Some title, Some selected ->
+          let option_name (option : rendered_picker_option) =
+            option.id ^ ":" ^ option.title
+          in
+          sprintf
+            " title=%s selected=%s options=[%s]"
+            (Sexp.to_string_hum ([%sexp_of: string] title))
+            selected
+            (String.concat ~sep:"," (List.map view.picker_options ~f:option_name))
+        | _ -> ""
       in
       let list_row = Option.value view.list_row ~default:"" in
       let child_lines =
-        List.concat_map view.children ~f:(fun (key, child) ->
-          show_lines ?key child ~indent:(indent + 2))
+        match view.kind, view.children with
+        | Navigation_link, [ (_, label); _ ] ->
+          let label_lines =
+            (spaces ^ "  label:")
+            :: show_lines label ~indent:(indent + 4)
+          in
+          if view.navigation_is_active
+          then (
+            match active_navigation_destination view with
+            | None -> label_lines
+            | Some destination ->
+              label_lines
+              @ ((spaces ^ "  active-destination:")
+                 :: show_lines destination ~indent:(indent + 4)))
+          else label_lines
+        | _ ->
+          List.concat_map view.children ~f:(fun (key, child) ->
+            let key =
+              match key with
+              | Some "__root__" -> None
+              | _ -> key
+            in
+            show_lines ?key child ~indent:(indent + 2))
+      in
+      let popover_lines =
+        List.concat_map view.modifiers ~f:(function
+          | Rendered_popover { is_presented = true; content = Some content; _ } ->
+            (spaces ^ "  popover:") :: show_lines content ~indent:(indent + 4)
+          | _ -> [])
       in
       let sheet_lines =
         List.concat_map view.modifiers ~f:(function
           | Rendered_sheet { is_presented = true; content = Some content; _ } ->
             (spaces ^ "  sheet:") :: show_lines content ~indent:(indent + 4)
+          | _ -> [])
+      in
+      let safe_area_inset_lines =
+        List.concat_map view.modifiers ~f:(function
+          | Rendered_safe_area_inset_bottom { content } ->
+            (spaces ^ "  safe-area-inset-bottom:")
+            :: show_lines content ~indent:(indent + 4)
           | _ -> [])
       in
       (spaces
@@ -848,48 +3234,427 @@ module For_testing = struct
        ^ text
        ^ text_attributes
        ^ placeholder
+       ^ text_field_style
+       ^ text_field_secure
+       ^ toggle_selected
+       ^ progress
+       ^ list_behavior
+       ^ slider
+       ^ stepper
+       ^ date_picker
+       ^ color_picker
+       ^ photo_picker
+       ^ camera_capture
+       ^ share_link
+       ^ file_exporter
+       ^ file_importer
+       ^ payload
+       ^ image_source
+       ^ panel
+       ^ system_image
+       ^ menu
+       ^ disclosure
+       ^ button_subtitle
+       ^ title_visibility
+       ^ enabled
+       ^ navigation_path
        ^ selected
        ^ tabs
+       ^ compact_top_bar
+       ^ sidebar_header_action
+       ^ sidebar_actions
+       ^ sidebar_bottom_search
+       ^ sidebar_bottom_action
+       ^ section
+       ^ picker
        ^ list_row
-       ^ modifiers)
-      :: child_lines
+       ^ modifiers
+       ^ sheet_detents
+       ^ toolbar
+       ^ navigation_title
+       ^ alert
+       ^ confirmation_dialog
+       ^ popover)
+      :: safe_area_inset_lines
+      @ child_lines
+      @ popover_lines
       @ sheet_lines
     ;;
 
     let show view = String.concat ~sep:"\n" (show_lines view ~indent:0)
 
+    let rec find_raw_exn view ~path =
+      match path with
+      | [] -> view
+      | index :: rest ->
+        (match List.nth view.children index with
+         | Some (_, child) -> find_raw_exn child ~path:rest
+         | None -> failwithf "No child at index %d" index ())
+    ;;
+
     let rec find_exn view ~path =
       match path with
       | [] -> view
       | index :: rest ->
+        let view =
+          match view.kind, active_navigation_destination view with
+          | Navigation_stack, Some destination -> destination
+          | _ -> view
+        in
         (match List.nth view.children index with
          | Some (_, child) -> find_exn child ~path:rest
          | None -> failwithf "No child at index %d" index ())
     ;;
 
+    let find_visible_exn view ~path = find_exn view ~path |> visible_view
+
+    let show_at_path view ~path = show (find_exn view ~path)
+
+    let safe_area_inset_bottom_content_exn view =
+      match
+        List.find_map view.modifiers ~f:(function
+          | Rendered_safe_area_inset_bottom { content } -> Some content
+          | _ -> None)
+      with
+      | Some content -> content
+      | None -> failwith "View has no bottom safe-area inset"
+    ;;
+
+    let show_safe_area_inset_bottom_exn view ~path =
+      show (safe_area_inset_bottom_content_exn (find_exn view ~path))
+    ;;
+
+    let navigation_link_label_or_self view =
+      match view.kind, view.children with
+      | Navigation_link, (_, label) :: _ -> label
+      | _ -> view
+    ;;
+
     let click_exn view ~path =
-      let view = find_exn view ~path in
+      let view = find_visible_exn view ~path in
       match view.on_click with
       | Some f -> f ()
-      | None -> failwith "View has no click handler"
+      | None ->
+        (match view.on_navigation_activate with
+         | Some f ->
+           view.navigation_is_active <- true;
+           f ()
+         | None -> failwith "View has no click handler")
+    ;;
+
+    let activate_navigation_link_exn view ~path =
+      let view = find_raw_exn view ~path in
+      match view.on_navigation_activate with
+      | Some f ->
+        view.navigation_is_active <- true;
+        f ()
+      | None -> failwith "View has no navigation activation handler"
+    ;;
+
+    let deactivate_navigation_link_exn view ~path =
+      let view = find_raw_exn view ~path in
+      match view.on_navigation_deactivate with
+      | Some f ->
+        view.navigation_is_active <- false;
+        f ()
+      | None -> failwith "View has no navigation deactivation handler"
+    ;;
+
+    let click_safe_area_inset_bottom_exn view ~path ~inset_path =
+      click_exn (safe_area_inset_bottom_content_exn (find_exn view ~path)) ~path:inset_path
     ;;
 
     let change_text_exn view ~path ~text =
-      let view = find_exn view ~path in
+      let view = find_visible_exn view ~path in
       view.text <- Some text;
       match view.on_change with
       | Some f -> f text
       | None -> failwith "View has no text-change handler"
     ;;
 
-    let schedule_event_exn view effect =
+    let change_safe_area_inset_bottom_text_exn view ~path ~inset_path ~text =
+      change_text_exn
+        (safe_area_inset_bottom_content_exn (find_exn view ~path))
+        ~path:inset_path
+        ~text
+    ;;
+
+    let schedule_event_exn view eff =
       match view.schedule_event with
-      | Some schedule_event -> schedule_event effect
+      | Some schedule_event -> schedule_event eff
       | None -> failwith "View has no event scheduler"
     ;;
 
+    let change_toggle_exn view ~path ~is_on =
+      let view = find_visible_exn view ~path in
+      view.toggle_is_on <- is_on;
+      match view.on_toggle with
+      | Some f -> f is_on
+      | None -> failwith "View has no toggle-change handler"
+    ;;
+
+    let change_slider_exn view ~path ~value =
+      let view = find_visible_exn view ~path in
+      view.slider_value <- Some value;
+      match view.on_slider_change with
+      | Some f -> f value
+      | None -> failwith "View has no slider-change handler"
+    ;;
+
+    let change_stepper_exn view ~path ~value =
+      let view = find_visible_exn view ~path in
+      view.stepper_value <- Some value;
+      match view.on_stepper_change with
+      | Some f -> f value
+      | None -> failwith "View has no stepper-change handler"
+    ;;
+
+    let select_date_exn view ~path ~selected =
+      let view = find_visible_exn view ~path in
+      view.selected_date <- Some selected;
+      match view.on_select_date with
+      | Some f -> f selected
+      | None -> failwith "View has no date selection handler"
+    ;;
+
+    let select_color_exn view ~path ~selected =
+      let view = find_visible_exn view ~path in
+      view.selected_color <- Some selected;
+      match view.on_select_color with
+      | Some f -> f selected
+      | None -> failwith "View has no color selection handler"
+    ;;
+
+    let click_menu_action_exn view ~path ~id =
+      let view = find_visible_exn view ~path in
+      match List.find view.menu_actions ~f:(fun action -> String.equal action.id id) with
+      | Some action when action.is_enabled -> schedule_event_exn view action.on_click
+      | Some _ -> failwithf "Menu action %S is disabled" id ()
+      | None -> failwithf "View has no menu action with id %S" id ()
+    ;;
+
+    let change_disclosure_group_exn view ~path ~is_expanded =
+      let view = find_visible_exn view ~path in
+      view.disclosure_is_expanded <- is_expanded;
+      match view.on_disclosure_change with
+      | Some f -> f is_expanded
+      | None -> failwith "View has no disclosure group handler"
+    ;;
+
+    let change_navigation_path_exn view ~path =
+      view.navigation_path <- path;
+      match view.on_navigation_path_change with
+      | Some f -> f path
+      | None -> failwith "View has no navigation path handler"
+    ;;
+
+    let refresh_list_exn view ~path =
+      let view = find_visible_exn view ~path in
+      match view.on_list_refresh with
+      | Some f -> f ()
+      | None -> failwith "View has no list refresh handler"
+    ;;
+
+    let delete_list_row_exn view ~path ~index =
+      let view = find_visible_exn view ~path in
+      match view.on_list_delete with
+      | Some f -> f index
+      | None -> failwith "View has no list delete handler"
+    ;;
+
+    let move_list_row_exn view ~path ~from_index ~to_index =
+      let view = find_visible_exn view ~path in
+      match view.on_list_move with
+      | Some f -> f ~from_index ~to_index
+      | None -> failwith "View has no list move handler"
+    ;;
+
+    let submit_text_exn view ~path =
+      let view = find_visible_exn view ~path in
+      match view.on_click with
+      | Some f -> f ()
+      | None -> failwith "View has no text-submit handler"
+    ;;
+
+    let submit_safe_area_inset_bottom_text_exn view ~path ~inset_path =
+      submit_text_exn
+        (safe_area_inset_bottom_content_exn (find_exn view ~path))
+        ~path:inset_path
+    ;;
+
+    let select_photo_exn view ~path ~image_id =
+      let view = find_visible_exn view ~path in
+      view.placeholder <- Some image_id;
+      match view.on_change with
+      | Some f -> f image_id
+      | None -> failwith "View has no photo-selection handler"
+    ;;
+
+    let select_photo_payload_exn view ~path ~(payload : image_payload) =
+      let view = find_visible_exn view ~path in
+      view.placeholder <- Some payload.id;
+      match view.on_change with
+      | Some f -> f (image_payload_to_event_text payload)
+      | None -> failwith "View has no photo-selection handler"
+    ;;
+
+    let capture_camera_exn view ~path ~image_id =
+      let view = find_visible_exn view ~path in
+      view.placeholder <- Some image_id;
+      match view.on_change with
+      | Some f -> f image_id
+      | None -> failwith "View has no camera-capture handler"
+    ;;
+
+    let capture_camera_payload_exn view ~path ~(payload : image_payload) =
+      let view = find_visible_exn view ~path in
+      view.placeholder <- Some payload.id;
+      match view.on_change with
+      | Some f -> f (image_payload_to_event_text payload)
+      | None -> failwith "View has no camera-capture handler"
+    ;;
+
+    let import_file_exn view ~path ~content =
+      let view = find_visible_exn view ~path in
+      match view.on_import_file with
+      | Some f -> f content
+      | None -> failwith "View has no file-import handler"
+    ;;
+
+    let presented_sheet_content_exn view =
+      match
+        List.find_map view.modifiers ~f:(function
+          | Rendered_sheet { is_presented = true; content = Some content; _ } ->
+            Some content
+          | _ -> None)
+      with
+      | Some content -> content
+      | None -> failwith "View has no presented sheet content"
+    ;;
+
+    let has_presented_sheet view =
+      List.exists view.modifiers ~f:(function
+        | Rendered_sheet { is_presented = true; content = Some _; _ } -> true
+        | _ -> false)
+    ;;
+
+    let find_sheet_host_exn view ~path =
+      let raw_view = find_raw_exn view ~path in
+      if has_presented_sheet raw_view then raw_view else visible_view raw_view
+    ;;
+
+    let click_sheet_exn view ~path ~sheet_path =
+      let view = find_sheet_host_exn view ~path in
+      click_exn (presented_sheet_content_exn view) ~path:sheet_path
+    ;;
+
+    let import_sheet_file_exn view ~path ~sheet_path ~content =
+      let view = find_sheet_host_exn view ~path in
+      import_file_exn (presented_sheet_content_exn view) ~path:sheet_path ~content
+    ;;
+
+    let change_sheet_text_exn view ~path ~sheet_path ~text =
+      let view = find_sheet_host_exn view ~path in
+      change_text_exn (presented_sheet_content_exn view) ~path:sheet_path ~text
+    ;;
+
+    let change_sheet_toggle_exn view ~path ~sheet_path ~is_on =
+      let view = find_sheet_host_exn view ~path in
+      change_toggle_exn (presented_sheet_content_exn view) ~path:sheet_path ~is_on
+    ;;
+
+    let nested_sheet_host_exn view ~path ~host_path =
+      let view = find_sheet_host_exn view ~path in
+      presented_sheet_content_exn view |> find_exn ~path:host_path
+    ;;
+
+    let click_nested_sheet_exn view ~path ~host_path ~sheet_path =
+      click_exn (presented_sheet_content_exn (nested_sheet_host_exn view ~path ~host_path)) ~path:sheet_path
+    ;;
+
+    let change_nested_sheet_text_exn view ~path ~host_path ~sheet_path ~text =
+      change_text_exn
+        (presented_sheet_content_exn (nested_sheet_host_exn view ~path ~host_path))
+        ~path:sheet_path
+        ~text
+    ;;
+
+    let select_sheet_photo_exn view ~path ~sheet_path ~image_id =
+      let view = find_sheet_host_exn view ~path in
+      select_photo_exn (presented_sheet_content_exn view) ~path:sheet_path ~image_id
+    ;;
+
+    let select_sheet_photo_payload_exn view ~path ~sheet_path ~payload =
+      let view = find_sheet_host_exn view ~path in
+      select_photo_payload_exn (presented_sheet_content_exn view) ~path:sheet_path ~payload
+    ;;
+
+    let capture_sheet_camera_exn view ~path ~sheet_path ~image_id =
+      let view = find_sheet_host_exn view ~path in
+      capture_camera_exn (presented_sheet_content_exn view) ~path:sheet_path ~image_id
+    ;;
+
+    let capture_sheet_camera_payload_exn view ~path ~sheet_path ~payload =
+      let view = find_sheet_host_exn view ~path in
+      capture_camera_payload_exn (presented_sheet_content_exn view) ~path:sheet_path ~payload
+    ;;
+
+    let change_alert_text_exn view ~text =
+      match
+        List.find_map view.modifiers ~f:(function
+          | Rendered_alert { is_presented = true; on_text_change = Some on_text_change; _ } ->
+            Some on_text_change
+          | _ -> None)
+      with
+      | Some on_text_change -> schedule_event_exn view (on_text_change text)
+      | None -> failwith "Alert has no text-change handler"
+    ;;
+
+    let click_alert_action_exn view ~id =
+      match
+        List.find_map view.modifiers ~f:(function
+          | Rendered_alert { is_presented = true; actions; _ } ->
+            List.find actions ~f:(fun action -> String.equal action.id id)
+          | _ -> None)
+      with
+      | Some action when action.is_enabled -> schedule_event_exn view action.on_click
+      | Some _ -> failwithf "Alert action %S is disabled" id ()
+      | None -> failwithf "Alert has no action with id %S" id ()
+    ;;
+
+    let click_confirmation_dialog_action_exn view ~id =
+      match
+        List.find_map view.modifiers ~f:(function
+          | Rendered_confirmation_dialog { is_presented = true; actions; _ } ->
+            List.find actions ~f:(fun action -> String.equal action.id id)
+          | _ -> None)
+      with
+      | Some action when action.is_enabled -> schedule_event_exn view action.on_click
+      | Some _ -> failwithf "Confirmation dialog action %S is disabled" id ()
+      | None -> failwithf "Confirmation dialog has no action with id %S" id ()
+    ;;
+
+    let dismiss_popover_exn view =
+      match
+        List.find_map view.modifiers ~f:(function
+          | Rendered_popover { is_presented = true; on_dismiss = Some on_dismiss; _ } ->
+            Some on_dismiss
+          | _ -> None)
+      with
+      | Some on_dismiss -> schedule_event_exn view on_dismiss
+      | None -> failwith "View has no presented dismissible popover"
+    ;;
+
+    let change_nested_sheet_alert_text_exn view ~path ~host_path ~text =
+      change_alert_text_exn (nested_sheet_host_exn view ~path ~host_path) ~text
+    ;;
+
+    let click_nested_sheet_alert_action_exn view ~path ~host_path ~id =
+      click_alert_action_exn (nested_sheet_host_exn view ~path ~host_path) ~id
+    ;;
+
     let change_search_exn view ~path ~text =
-      let view = find_exn view ~path in
+      let view = find_visible_exn view ~path in
       match
         List.find_map view.modifiers ~f:(function
           | Rendered_searchable { on_change; _ } -> Some on_change
@@ -900,19 +3665,57 @@ module For_testing = struct
     ;;
 
     let click_toolbar_item_exn view ~path ~id =
-      let view = find_exn view ~path in
+      let view = find_visible_exn view ~path in
       match
         List.find_map view.modifiers ~f:(function
           | Rendered_toolbar items ->
             List.find items ~f:(fun item -> String.equal item.id id)
           | _ -> None)
       with
-      | Some item -> schedule_event_exn view item.on_click
+      | Some item ->
+        if item.is_enabled
+        then schedule_event_exn view item.on_click
+        else failwithf "Toolbar item %S is disabled" id ()
       | None -> failwithf "View has no toolbar item with id %S" id ()
     ;;
 
+    let click_sheet_toolbar_item_exn view ~path ~id =
+      let view = find_sheet_host_exn view ~path in
+      click_toolbar_item_exn (presented_sheet_content_exn view) ~path:[] ~id
+    ;;
+
+    let click_nested_sheet_toolbar_item_exn view ~path ~host_path ~id =
+      click_toolbar_item_exn
+        (presented_sheet_content_exn (nested_sheet_host_exn view ~path ~host_path))
+        ~path:[]
+        ~id
+    ;;
+
+    let click_toolbar_menu_action_exn view ~path ~id ~title =
+      let view = find_visible_exn view ~path in
+      match
+        List.find_map view.modifiers ~f:(function
+          | Rendered_toolbar items ->
+            Option.bind
+              (List.find items ~f:(fun item -> String.equal item.id id))
+              ~f:(fun item ->
+                List.find item.menu_actions ~f:(fun action ->
+                  String.equal action.title title))
+          | _ -> None)
+      with
+      | Some action ->
+        view.file_export <- action.file_export;
+        schedule_event_exn view action.on_click
+      | None ->
+        failwithf
+          "View has no toolbar menu action with id %S and title %S"
+          id
+          title
+          ()
+    ;;
+
     let dismiss_sheet_exn view ~path =
-      let view = find_exn view ~path in
+      let view = find_sheet_host_exn view ~path in
       match
         List.find_map view.modifiers ~f:(function
           | Rendered_sheet { is_presented = true; on_dismiss = Some on_dismiss; _ } ->
@@ -929,22 +3732,108 @@ module For_testing = struct
       | None -> failwith "View has no tab selection handler"
     ;;
 
+    let change_sidebar_bottom_search_exn view ~text =
+      view.sidebar_bottom_search_text <- text;
+      match view.sidebar_bottom_search_on_change with
+      | Some f -> f text
+      | None -> failwith "View has no sidebar bottom search handler"
+    ;;
+
+    let select_sidebar_route_exn view ~id =
+      match view.on_select_tab with
+      | Some f -> f id
+      | None -> failwith "View has no sidebar route selection handler"
+    ;;
+
+    let click_sidebar_header_action_exn view ~id =
+      match view.sidebar_header_action with
+      | Some action when String.equal action.id id -> action.on_click ()
+      | Some action ->
+        failwithf
+          "Expected sidebar header action id %s but found %s"
+          id
+          action.id
+          ()
+      | None -> failwith "View has no sidebar header action"
+    ;;
+
+    let click_sidebar_action_exn view ~id =
+      match List.find view.sidebar_actions ~f:(fun action -> String.equal action.id id) with
+      | Some action -> action.on_click ()
+      | None -> failwithf "View has no sidebar action with id %s" id ()
+    ;;
+
+    let click_sidebar_action_menu_action_exn view ~id ~title =
+      match List.find view.sidebar_actions ~f:(fun action -> String.equal action.id id) with
+      | None -> failwithf "View has no sidebar action with id %s" id ()
+      | Some action ->
+        (match
+           List.find action.menu_actions ~f:(fun menu_action ->
+             String.equal menu_action.title title)
+         with
+         | Some menu_action -> menu_action.on_click ()
+         | None ->
+           failwithf
+             "Sidebar action %s has no menu action with title %S"
+             id
+             title
+             ())
+    ;;
+
+    let click_sidebar_bottom_action_exn view ~id =
+      match view.sidebar_bottom_action with
+      | Some action when String.equal action.id id -> action.on_click ()
+      | Some action ->
+        failwithf
+          "Expected sidebar bottom action id %s but found %s"
+          id
+          action.id
+          ()
+      | None -> failwith "View has no sidebar bottom action"
+    ;;
+
+    let select_picker_exn view ~path ~id =
+      let view = find_visible_exn view ~path in
+      match view.on_select_picker with
+      | Some f -> f id
+      | None -> failwith "View has no picker selection handler"
+    ;;
+
+    let select_sheet_picker_exn view ~path ~sheet_path ~id =
+      let view = find_sheet_host_exn view ~path in
+      select_picker_exn (presented_sheet_content_exn view) ~path:sheet_path ~id
+    ;;
+
     let click_row_leading_exn view ~path =
-      let view = find_exn view ~path in
+      let view = find_visible_exn view ~path |> navigation_link_label_or_self in
       match view.row_leading_button with
       | Some leading -> leading.on_click ()
       | None -> failwith "View has no row leading button"
     ;;
 
     let click_row_action_exn view ~path ~title =
-      let view = find_exn view ~path in
+      let view = find_visible_exn view ~path |> navigation_link_label_or_self in
       match List.find view.row_actions ~f:(fun action -> String.equal action.title title) with
       | Some action -> action.on_click ()
       | None -> failwithf "View has no row action with title %S" title ()
     ;;
 
+    let click_row_menu_action_exn view ~path ~title =
+      let view = find_visible_exn view ~path |> navigation_link_label_or_self in
+      match
+        List.find view.row_menu_actions ~f:(fun action -> String.equal action.title title)
+      with
+      | Some action -> action.on_click ()
+      | None -> failwithf "View has no row menu action with title %S" title ()
+    ;;
+
+    let click_sheet_row_menu_action_exn view ~path ~sheet_path ~title =
+      let view = find_sheet_host_exn view ~path in
+      click_row_menu_action_exn (presented_sheet_content_exn view) ~path:sheet_path ~title
+    ;;
+
     let find_text_exn view ~path =
-      let view = find_exn view ~path in
+      let view = find_visible_exn view ~path in
       match view.text with
       | Some text -> text
       | None -> failwith "View has no text"

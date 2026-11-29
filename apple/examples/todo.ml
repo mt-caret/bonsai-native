@@ -7,7 +7,7 @@ type todo =
   ; title : string
   }
 
-let component graph =
+let component (local_ graph) =
   let open Bonsai.Let_syntax in
   let input, set_input = Bonsai.state "" graph in
   let todos, set_todos = Bonsai.state [] graph in

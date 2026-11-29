@@ -2,7 +2,7 @@ open! Core
 
 module Apple = Bonsai_apple
 
-let component _graph =
+let component (local_ _graph) =
   Bonsai.return
     (Apple.navigation_stack
        [ Apple.list

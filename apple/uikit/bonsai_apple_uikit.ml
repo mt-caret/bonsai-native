@@ -37,6 +37,7 @@ let nsstring value = new_string value
 let init_view cls = cls |> alloc |> UIView.initWithFrame zero_rect
 let init_label () = UILabel.self |> alloc |> UILabel.initWithFrame zero_rect
 let init_text_field () = UITextField.self |> alloc |> UITextField.initWithFrame zero_rect
+let init_text_view () = UITextView.self |> alloc |> UITextView.initWithFrame zero_rect
 let init_scroll_view () = UIScrollView.self |> alloc |> UIScrollView.initWithFrame zero_rect
 let init_image_view () = UIImageView.self |> alloc |> UIImageView.initWithFrame zero_rect
 let init_table_view () =
@@ -120,6 +121,15 @@ let create kind =
   let native, controller =
     match kind with
     | Apple.Navigation_stack -> navigation_controller ()
+    | Apple.Navigation_link ->
+      let native = init_stack Apple.Vertical in
+      native, host_controller native
+    | Apple.Navigation_split ->
+      let native = init_stack Apple.Vertical in
+      native, host_controller native
+    | Apple.Adaptive_layout ->
+      let native = init_stack Apple.Vertical in
+      native, host_controller native
     | Apple.Label ->
       let native = init_label () in
       native, host_controller native
@@ -129,11 +139,17 @@ let create kind =
       UIButtonConfiguration.setCornerStyle _UIButtonConfigurationCornerStyleCapsule configuration;
       UIButton.setConfiguration configuration native;
       native, host_controller native
+    | Apple.Toggle ->
+      let native = init_view UIView.self in
+      native, host_controller native
     | Apple.Text_field ->
       let field = init_text_field () in
       UITextField.setBorderStyle _UITextBorderStyleRoundedRect field;
       UITextField.setClearButtonMode _UITextFieldViewModeWhileEditing field;
       field, host_controller field
+    | Apple.Text_editor ->
+      let view = init_text_view () in
+      view, host_controller view
     | Apple.Stack axis ->
       let native = init_stack axis in
       native, host_controller native
@@ -146,10 +162,34 @@ let create kind =
     | Apple.Tab_view ->
       let controller = UITabBarController.self |> alloc |> init in
       UIViewController.view controller, controller
+    | Apple.Sidebar_split ->
+      let controller = UITabBarController.self |> alloc |> init in
+      UIViewController.view controller, controller
     | Apple.Image ->
       let native = init_image_view () in
       native, host_controller native
     | Apple.List_row -> failwith "Apple.list_row is only supported by the SwiftUI backend"
+    | Apple.Section ->
+      let native = init_stack Apple.Vertical in
+      native, host_controller native
+    | Apple.Picker ->
+      let native = UIButton.self |> UIButtonClass.buttonWithType _UIButtonTypeSystem in
+      native, host_controller native
+    | Apple.Photo_picker ->
+      let native = UIButton.self |> UIButtonClass.buttonWithType _UIButtonTypeSystem in
+      native, host_controller native
+    | Apple.File_exporter ->
+      let native = UIButton.self |> UIButtonClass.buttonWithType _UIButtonTypeSystem in
+      native, host_controller native
+    | Apple.Share_link ->
+      let native = UIButton.self |> UIButtonClass.buttonWithType _UIButtonTypeSystem in
+      native, host_controller native
+    | Apple.File_importer ->
+      let native = UIButton.self |> UIButtonClass.buttonWithType _UIButtonTypeSystem in
+      native, host_controller native
+    | Apple.Camera_capture ->
+      let native = UIButton.self |> UIButtonClass.buttonWithType _UIButtonTypeSystem in
+      native, host_controller native
     | Apple.Custom_view class_name ->
       let native = Objc.get_class class_name |> alloc |> init in
       native, host_controller native
@@ -191,18 +231,41 @@ let set_text view text =
   | Apple.Text_field ->
     let current = UITextField.text view.native |> NSString._UTF8String in
     if not (String.equal current text) then UITextField.setText (nsstring text) view.native
+  | Apple.Text_editor ->
+    let current = UITextView.text view.native |> NSString._UTF8String in
+    if not (String.equal current text) then UITextView.setText (nsstring text) view.native
   | Apple.Image ->
     UIImageClass.imageNamed (nsstring text) UIImage.self |> fun image ->
     UIImageView.setImage image view.native
+  | Apple.Picker -> UIButton.setTitle1 (nsstring text) ~forState:_UIControlStateNormal view.native
+  | Apple.Photo_picker -> UIButton.setTitle1 (nsstring text) ~forState:_UIControlStateNormal view.native
+  | Apple.File_exporter -> UIButton.setTitle1 (nsstring text) ~forState:_UIControlStateNormal view.native
+  | Apple.Share_link -> UIButton.setTitle1 (nsstring text) ~forState:_UIControlStateNormal view.native
+  | Apple.File_importer -> UIButton.setTitle1 (nsstring text) ~forState:_UIControlStateNormal view.native
+  | Apple.Camera_capture -> UIButton.setTitle1 (nsstring text) ~forState:_UIControlStateNormal view.native
   | _ -> ()
 ;;
 
 let set_text_attributes _view _attributes = ()
+let set_title_visible view is_visible =
+  match view.kind, is_visible with
+  | (Apple.Button | Apple.Photo_picker), false ->
+    UIButton.setTitle1 (nsstring "") ~forState:_UIControlStateNormal view.native
+  | _ -> ()
+;;
+
+let set_enabled _view _is_enabled = ()
+let set_image_payload_mode _view _wants_payload = ()
+let set_image_source _view _source = ()
+let set_text_field_style _view _style = ()
+let set_text_field_secure _view _is_secure = ()
+let set_toggle _view ~is_on:_ ~on_change:_ = ()
 
 let set_placeholder view placeholder =
   match view.kind, placeholder with
   | Apple.Text_field, Some placeholder -> UITextField.setPlaceholder (nsstring placeholder) view.native
   | Apple.Text_field, None -> UITextField.setPlaceholder nil view.native
+  | Apple.Text_editor, _ -> ()
   | _ -> ()
 ;;
 
@@ -233,6 +296,8 @@ let set_children view ~keyed:_ children =
     view.children <- children;
     UITableView.reloadData view.native
   | Apple.Tab_view, _ ->
+    view.children <- children
+  | Apple.Sidebar_split, _ ->
     view.children <- children
   | _ when List.equal phys_equal view.children children -> ()
   | _ ->
@@ -281,13 +346,14 @@ let set_on_click view handler =
 
 let set_on_change view handler =
   view.change_handler <- handler;
-  match handler, view.change_action with
-  | None, Some action ->
+  match view.kind, handler, view.change_action with
+  | Apple.Text_editor, _, _ -> ()
+  | _, None, Some action ->
     UIControl.removeAction action ~forControlEvents:_UIControlEventEditingChanged view.native;
     view.change_action <- None;
     view.change_handler_block <- None
-  | None, None | Some _, Some _ -> ()
-  | Some _, None ->
+  | _, None, None | _, Some _, Some _ -> ()
+  | _, Some _, None ->
     let action, handler_block =
       action_with_handler (fun () ->
         let text = UITextField.text view.native |> NSString._UTF8String in
@@ -303,11 +369,38 @@ let set_list_row
   ~title:_
   ~subtitle:_
   ~trailing_text:_
+  ~leading_system_image:_
+  ~preview_image_path:_
+  ~content_style:_
+  ~accessory:_
   ~title_strikethrough:_
   ~leading_button:_
   ~swipe_actions:_
+  ~menu_actions:_
   =
   failwith "Apple.list_row is only supported by the SwiftUI backend"
+;;
+
+let set_sidebar_shell
+  _view
+  ~header_action:_
+  ~actions:_
+  ~bottom_search_placeholder:_
+  ~bottom_search_text:_
+  ~bottom_search_on_change:_
+  ~bottom_action:_
+  =
+  failwith "unimplemented"
+;;
+
+let refresh_list_row_callbacks
+  _view
+  ~on_click:_
+  ~leading_button:_
+  ~swipe_actions:_
+  ~menu_actions:_
+  =
+  failwith "unimplemented"
 ;;
 
 let nsarray values =
@@ -383,12 +476,38 @@ let set_tabs view ~selected ~on_select tabs =
   view.tab_items <- tabs;
   view.tab_select_handler <- on_select;
   match view.kind with
-  | Apple.Tab_view ->
+  | Apple.Tab_view | Apple.Sidebar_split ->
     let delegate_ = ensure_tab_delegate view in
     UITabBarController.setDelegate delegate_ view.controller;
     apply_tabs view ~selected
   | _ -> ()
 ;;
+
+let set_section _view ~title:_ = ()
+
+let set_picker
+  view
+  ~title
+  ~selected
+  ~on_select:_
+  (options : Apple.rendered_picker_option list)
+  =
+  let selected_title =
+    options
+    |> List.find ~f:(fun option -> String.equal option.Apple.id selected)
+    |> Option.map ~f:(fun option -> option.Apple.title)
+    |> Option.value ~default:selected
+  in
+  UIButton.setTitle1
+    (nsstring (title ^ ": " ^ selected_title))
+    ~forState:_UIControlStateNormal
+    view.native
+;;
+
+let set_file_exporter _view _export = ()
+let set_share_link _view _share_link = ()
+
+let set_file_importer _view ~allowed_content_types:_ ~on_select:_ = ()
 
 let make_search_delegate ~schedule_event ~on_change =
   let class_name = "BonsaiNativeSearchDelegate" ^ Int.to_string (Oo.id (object end)) in
@@ -432,6 +551,7 @@ let install_toolbar view ~schedule_event items =
         action_with_title item.Apple.title (fun () -> schedule_event item.Apple.on_click)
       in
       let button = UIBarButtonItem.self |> alloc |> UIBarButtonItem.initWithPrimaryAction action in
+      UIBarButtonItem.setEnabled item.is_enabled button;
       (action, handler_block), button)
     |> List.unzip
   in
@@ -440,6 +560,8 @@ let install_toolbar view ~schedule_event items =
   let navigation_item = UIViewController.navigationItem view.controller in
   UINavigationItem.setRightBarButtonItems (nsarray buttons) navigation_item
 ;;
+
+let set_navigation_title view title = UIViewController.setTitle (nsstring title) view.controller
 
 let apply_padding view insets =
   let insets =
@@ -452,7 +574,7 @@ let apply_padding view insets =
   UIView.setLayoutMargins insets view.native
 ;;
 
-let apply_frame view frame =
+let apply_frame view (frame : Apple.frame) =
   if not (List.is_empty view.frame_constraints)
   then NSLayoutConstraintClass.deactivateConstraints (nsarray view.frame_constraints) NSLayoutConstraint.self;
   view.frame_constraints <- [];
@@ -487,6 +609,7 @@ let install_sheet view ~is_presented ~content =
 ;;
 
 let set_modifiers view ~schedule_event modifiers =
+  let saw_navigation_title = ref false in
   List.iter modifiers ~f:(function
     | Apple.Rendered_padding insets -> apply_padding view insets
     | Apple.Rendered_frame frame -> apply_frame view frame
@@ -494,7 +617,12 @@ let set_modifiers view ~schedule_event modifiers =
       install_searchable view ~schedule_event ~text ~on_change
     | Apple.Rendered_toolbar items -> install_toolbar view ~schedule_event items
     | Apple.Rendered_sheet { is_presented; content; on_dismiss = _ } ->
-      install_sheet view ~is_presented ~content)
+      install_sheet view ~is_presented ~content
+    | Apple.Rendered_alert _ -> failwith "unimplemented"
+    | Apple.Rendered_navigation_title title ->
+      saw_navigation_title := true;
+      set_navigation_title view title);
+  if not !saw_navigation_title then set_navigation_title view ""
 ;;
 
 module Backend = struct
@@ -504,11 +632,24 @@ module Backend = struct
   let destroy = destroy
   let set_text = set_text
   let set_text_attributes = set_text_attributes
+  let set_enabled = set_enabled
   let set_placeholder = set_placeholder
+  let set_text_field_style = set_text_field_style
+  let set_text_field_secure = set_text_field_secure
+  let set_toggle = set_toggle
   let set_spacing = set_spacing
   let set_children = set_children
   let set_tabs = set_tabs
+  let set_sidebar_shell = set_sidebar_shell
   let set_list_row = set_list_row
+  let refresh_list_row_callbacks = refresh_list_row_callbacks
+  let set_section = set_section
+  let set_picker = set_picker
+  let set_file_exporter = set_file_exporter
+  let set_share_link = set_share_link
+  let set_file_importer = set_file_importer
+  let set_image_payload_mode = set_image_payload_mode
+  let set_image_source = set_image_source
   let set_on_click = set_on_click
   let set_on_change = set_on_change
   let set_modifiers = set_modifiers

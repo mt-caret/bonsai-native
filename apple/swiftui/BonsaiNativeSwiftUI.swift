@@ -1,7 +1,14 @@
+import CryptoKit
+import Foundation
+import PhotosUI
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
+import Vision
 
 public typealias BonsaiNativeEventCallback = @convention(c) (Int32, UnsafePointer<CChar>?) -> Void
+public typealias BonsaiNativeHTTPCallback =
+  @convention(c) (UnsafeMutableRawPointer?, Bool, UnsafePointer<CChar>?) -> Void
 public typealias BonsaiNativeLaunchCallback =
   @convention(c) (UnsafeMutableRawPointer?, UnsafeMutableRawPointer?, UnsafeMutableRawPointer?) -> Bool
 
@@ -25,15 +32,94 @@ private enum NodeKind: Int32 {
   case label = 0
   case button = 1
   case textField = 2
-  case verticalStack = 3
-  case horizontalStack = 4
-  case scrollView = 5
-  case list = 6
-  case navigationStack = 7
-  case tabView = 8
-  case image = 9
-  case listRow = 10
-  case customView = 11
+  case textEditor = 3
+  case verticalStack = 4
+  case horizontalStack = 5
+  case scrollView = 6
+  case list = 7
+  case navigationStack = 8
+  case tabView = 9
+  case image = 10
+  case listRow = 11
+  case section = 12
+  case picker = 13
+  case customView = 14
+  case photoPicker = 15
+  case sidebarSplit = 16
+  case fileExporter = 17
+  case fileImporter = 18
+  case cameraCapture = 19
+  case navigationSplit = 20
+  case adaptiveLayout = 21
+  case toggle = 22
+  case shareLink = 23
+  case navigationLink = 24
+  case progressView = 25
+  case zStack = 26
+  case spacer = 27
+  case divider = 28
+  case form = 29
+  case navigationPathStack = 30
+  case slider = 31
+  case stepper = 32
+  case datePicker = 33
+  case colorPicker = 34
+  case menu = 35
+  case disclosureGroup = 36
+}
+
+private let bonsaiLightBackgroundComponent: CGFloat = 0.965
+
+private extension EnvironmentValues {
+  @Entry var bonsaiSuppressNativeToolbar = false
+}
+
+private var bonsaiHomeBodyBackground: Color {
+  Color(uiColor: UIColor { traits in
+    if traits.userInterfaceStyle == .dark {
+      return .systemBackground
+    }
+    return UIColor(
+      red: bonsaiLightBackgroundComponent,
+      green: bonsaiLightBackgroundComponent,
+      blue: bonsaiLightBackgroundComponent,
+      alpha: 1
+    )
+  })
+}
+
+private struct BonsaiHeaderIconChrome: ViewModifier {
+  func body(content: Content) -> some View {
+    ZStack {
+      Color.clear
+        .bonsaiLiquidGlassPanel(cornerRadius: 17, isInteractive: true, isTransparent: true)
+      content
+    }
+    .frame(width: 34, height: 34)
+    .contentShape(Circle())
+  }
+}
+
+private extension View {
+  @ViewBuilder
+  func bonsaiLiquidGlassPanel(
+    cornerRadius: CGFloat,
+    isInteractive: Bool = false,
+    isTransparent: Bool = false
+  ) -> some View {
+    let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+
+    if #available(iOS 26.0, *) {
+      self.glassEffect(
+        isTransparent
+          ? (isInteractive ? .clear.interactive() : .clear)
+          : (isInteractive ? .regular.interactive() : .regular),
+        in: shape
+      )
+    } else {
+      self.background(isTransparent ? AnyShapeStyle(.clear) : AnyShapeStyle(.bar), in: shape)
+    }
+  }
 }
 
 private struct BonsaiNativeRowAction: Identifiable {
@@ -42,6 +128,9 @@ private struct BonsaiNativeRowAction: Identifiable {
   let systemImage: String?
   let style: Int32
   let eventId: Int32?
+  let exportFilename: String?
+  let exportContentType: String?
+  let exportContent: String?
 }
 
 private struct BonsaiNativeTab: Identifiable {
@@ -51,44 +140,190 @@ private struct BonsaiNativeTab: Identifiable {
   let role: Int32
 }
 
+private struct BonsaiNativeSidebarAction: Identifiable {
+  let id: String
+  let title: String
+  let systemImage: String?
+  let eventId: Int32?
+  var menuActions: [BonsaiNativeRowAction]
+}
+
+private struct BonsaiNativeToolbarItem: Identifiable {
+  let id: String
+  let title: String
+  let systemImage: String?
+  let isTitleVisible: Bool
+  let eventId: Int32?
+  let isEnabled: Bool
+  var menuActions: [BonsaiNativeRowAction]
+}
+
+private struct BonsaiNativeExportDocument: FileDocument {
+  static var readableContentTypes: [UTType] { [.plainText, .data] }
+
+  var content: String
+
+  init(content: String = "") {
+    self.content = content
+  }
+
+  init(configuration: ReadConfiguration) throws {
+    if let data = configuration.file.regularFileContents {
+      content = String(decoding: data, as: UTF8.self)
+    } else {
+      content = ""
+    }
+  }
+
+  func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+    FileWrapper(regularFileWithContents: Data(content.utf8))
+  }
+}
+
+private struct BonsaiNativePickerOption: Identifiable {
+  let id: String
+  let title: String
+}
+
+private struct BonsaiNativeAlertAction: Identifiable {
+  let id: String
+  let title: String
+  let role: Int32
+  let isEnabled: Bool
+  let eventId: Int32?
+}
+
+private struct BonsaiNativePresentationDetent: Identifiable {
+  let id = UUID()
+  let kind: Int32
+  let value: Double
+}
+
+private struct BonsaiNativeMenuAction: Identifiable {
+  let id: String
+  let title: String
+  let systemImage: String?
+  let style: Int32
+  let isEnabled: Bool
+  let eventId: Int32?
+}
+
 private final class BonsaiNativeNode: ObservableObject, Identifiable {
   let id = UUID()
   let kind: NodeKind
 
   @Published var text = ""
+  @Published var systemImage: String?
+  @Published var buttonSubtitle: String?
+  @Published var isTitleVisible = true
   @Published var textStyle: Int32 = 5
   @Published var textWeight: Int32 = 0
   @Published var textColor: Int32 = 0
+  @Published var textFieldStyle: Int32 = 0
+  @Published var isTextFieldSecure = false
+  @Published var isToggleOn = false
+  @Published var progressValue: Double = 0
+  @Published var isEnabled = true
+  @Published var imageSource: Int32 = 0
   @Published var placeholder: String?
   @Published var spacing: CGFloat?
   @Published var children: [BonsaiNativeNode] = []
   @Published var clickEventId: Int32?
+  @Published var navigationActivateEventId: Int32?
+  @Published var navigationDeactivateEventId: Int32?
+  @Published var tapEventId: Int32?
   @Published var changeEventId: Int32?
   @Published var isSearchable = false
   @Published var searchText = ""
   @Published var searchEventId: Int32?
   @Published var sheetContent: BonsaiNativeNode?
+  @Published var bottomSafeAreaInsetContent: BonsaiNativeNode?
   @Published var isSheetPresented = false
+  @Published var sheetDetents: [BonsaiNativePresentationDetent] = []
   @Published var dismissEventId: Int32?
+  @Published var popoverContent: BonsaiNativeNode?
+  @Published var isPopoverPresented = false
+  @Published var popoverDismissEventId: Int32?
+  @Published var isAlertPresented = false
+  @Published var alertTitle = ""
+  @Published var alertMessage: String?
+  @Published var alertText: String?
+  @Published var alertPlaceholder: String?
+  @Published var alertTextEventId: Int32?
+  @Published var alertDismissEventId: Int32?
+  @Published var alertActions: [BonsaiNativeAlertAction] = []
+  @Published var isConfirmationDialogPresented = false
+  @Published var confirmationDialogTitle = ""
+  @Published var confirmationDialogMessage: String?
+  @Published var confirmationDialogDismissEventId: Int32?
+  @Published var confirmationDialogActions: [BonsaiNativeAlertAction] = []
+  @Published var navigationTitle: String?
+  @Published var toolbarItems: [BonsaiNativeToolbarItem] = []
   @Published var padding: EdgeInsets?
+  @Published var regularMaterialPanelCornerRadius: CGFloat?
   @Published var frameWidth: CGFloat?
   @Published var frameHeight: CGFloat?
   @Published var tabs: [BonsaiNativeTab] = []
   @Published var selectedTabId = ""
   @Published var tabSelectEventId: Int32?
+  @Published var sidebarTitle: String?
+  @Published var sidebarCompactTopBarVisible = true
+  @Published var sidebarHeaderAction: BonsaiNativeSidebarAction?
+  @Published var sidebarActions: [BonsaiNativeSidebarAction] = []
+  @Published var sidebarBottomSearchPlaceholder: String?
+  @Published var sidebarBottomSearchText = ""
+  @Published var sidebarBottomSearchEventId: Int32?
+  @Published var sidebarBottomAction: BonsaiNativeSidebarAction?
   @Published var rowSubtitle = ""
   @Published var rowTrailingText = ""
+  @Published var rowContentStyle: Int32 = 0
+  @Published var rowAccessory: Int32 = 0
   @Published var rowTitleStrikethrough = false
+  @Published var rowStaticLeadingSystemImage: String?
+  @Published var rowPreviewImagePath: String?
   @Published var rowLeadingSystemImage: String?
   @Published var rowLeadingSelectedSystemImage: String?
   @Published var rowLeadingSelected = false
   @Published var rowLeadingAccessibilityLabel = ""
   @Published var rowLeadingEventId: Int32?
   @Published var rowActions: [BonsaiNativeRowAction] = []
+  @Published var rowMenuActions: [BonsaiNativeRowAction] = []
+  @Published var sectionTitle = ""
+  @Published var pickerSelected = ""
+  @Published var pickerEventId: Int32?
+  @Published var pickerOptions: [BonsaiNativePickerOption] = []
+  @Published var sliderValue: Double = 0
+  @Published var sliderMin: Double = 0
+  @Published var sliderMax: Double = 1
+  @Published var stepperValue: Int32 = 0
+  @Published var stepperMin: Int32 = 0
+  @Published var stepperMax: Int32 = 100
+  @Published var stepperStep: Int32 = 1
+  @Published var selectedDateText = ""
+  @Published var selectedColorText = "#007AFF"
+  @Published var menuActions: [BonsaiNativeMenuAction] = []
+  @Published var isDisclosureExpanded = false
+  @Published var navigationPath: [String] = []
+  @Published var navigationPathEventId: Int32?
+  @Published var navigationDestinationIds: [String] = []
+  @Published var listRefreshEventId: Int32?
+  @Published var listDeleteEventId: Int32?
+  @Published var listMoveEventId: Int32?
+  @Published var isListEditMode = false
+  @Published var exportFilename = ""
+  @Published var exportContentType = ""
+  @Published var exportContent = ""
+  @Published var shareURL = ""
+  @Published var allowedContentTypes: [String] = []
+  @Published var wantsImagePayload = false
 
   init(kind: NodeKind) {
     self.kind = kind
   }
+}
+
+private func sameNodeSequence(_ lhs: [BonsaiNativeNode], _ rhs: [BonsaiNativeNode]) -> Bool {
+  lhs.count == rhs.count && zip(lhs, rhs).allSatisfy { $0 === $1 }
 }
 
 private final class BonsaiNativeHostModel: ObservableObject {
@@ -117,11 +352,26 @@ private final class BonsaiNativeHostModel: ObservableObject {
   }
 }
 
+private struct BonsaiNativeImageView: View {
+  @ObservedObject var node: BonsaiNativeNode
+
+  var body: some View {
+    if node.imageSource == 1, let image = UIImage(contentsOfFile: node.text) {
+      Image(uiImage: image)
+        .resizable()
+        .scaledToFit()
+    } else {
+      Image(systemName: node.text)
+    }
+  }
+}
+
 private struct BonsaiNativeRootView: View {
   @ObservedObject var model: BonsaiNativeHostModel
 
   var body: some View {
     BonsaiNativeNodeView(node: model.root, model: model)
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
   }
 }
 
@@ -139,6 +389,119 @@ private func makeHostingController(
   let controller = BonsaiNativeHostingController(rootView: BonsaiNativeRootView(model: model))
   objc_setAssociatedObject(controller, "BonsaiNativeSwiftUIModel", model, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
   return controller
+}
+
+private struct BonsaiNativeImagePayload {
+  let id: String
+  let localPath: String
+  let mimeType: String
+  let byteSize: Int
+  let sha256: String
+  let width: Int
+  let height: Int
+  let recognizedText: String?
+
+  var eventText: String {
+    var lines = [
+      "bonsai-image-payload",
+      "id=\(id)",
+      "local_path=\(localPath)",
+      "mime_type=\(mimeType)",
+      "byte_size=\(byteSize)",
+      "sha256=\(sha256)",
+      "width=\(width)",
+      "height=\(height)"
+    ]
+    if let recognizedText, !recognizedText.isEmpty {
+      lines.append("recognized_text=\(percentEncodePayloadField(recognizedText))")
+    }
+    return lines.joined(separator: "\n")
+  }
+}
+
+private func percentEncodePayloadField(_ string: String) -> String {
+  string.utf8.map { byte in
+    let isDigit = byte >= 48 && byte <= 57
+    let isUppercase = byte >= 65 && byte <= 90
+    let isLowercase = byte >= 97 && byte <= 122
+    if isDigit || isUppercase || isLowercase || byte == 45 || byte == 46 || byte == 95 || byte == 126 {
+      return String(UnicodeScalar(byte))
+    }
+    return String(format: "%%%02X", byte)
+  }.joined()
+}
+
+private func mimeType(for contentType: UTType?) -> String {
+  if contentType?.conforms(to: .png) == true {
+    return "image/png"
+  }
+  if contentType?.conforms(to: .heic) == true {
+    return "image/heic"
+  }
+  return "image/jpeg"
+}
+
+private func fileExtension(for mimeType: String) -> String {
+  switch mimeType {
+  case "image/png":
+    return "png"
+  case "image/heic":
+    return "heic"
+  default:
+    return "jpg"
+  }
+}
+
+private func saveImagePayload(
+  data: Data,
+  mimeType: String,
+  idPrefix: String,
+  recognizedText: String? = nil
+) throws -> BonsaiNativeImagePayload {
+  let id = "\(idPrefix)-\(UUID().uuidString)"
+  let directory = FileManager.default
+    .urls(for: .documentDirectory, in: .userDomainMask)
+    .first?
+    .appendingPathComponent("BonsaiNativeImages", isDirectory: true)
+    ?? FileManager.default.temporaryDirectory.appendingPathComponent("BonsaiNativeImages", isDirectory: true)
+  try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+  let url = directory.appendingPathComponent("\(id).\(fileExtension(for: mimeType))")
+  try data.write(to: url, options: [.atomic])
+  let digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+  let image = UIImage(data: data)
+  let scale = image?.scale ?? 1
+  let width = Int(((image?.size.width ?? 0) * scale).rounded())
+  let height = Int(((image?.size.height ?? 0) * scale).rounded())
+  return BonsaiNativeImagePayload(
+    id: id,
+    localPath: url.path,
+    mimeType: mimeType,
+    byteSize: data.count,
+    sha256: digest,
+    width: width,
+    height: height,
+    recognizedText: recognizedText
+  )
+}
+
+private func recognizeText(in data: Data) async -> String? {
+  guard let image = UIImage(data: data), let cgImage = image.cgImage else { return nil }
+  return await withCheckedContinuation { continuation in
+    let request = VNRecognizeTextRequest { request, _ in
+      let lines = (request.results as? [VNRecognizedTextObservation] ?? [])
+        .compactMap { observation in observation.topCandidates(1).first?.string }
+      continuation.resume(returning: lines.isEmpty ? nil : lines.joined(separator: "\n"))
+    }
+    request.recognitionLevel = .accurate
+    request.usesLanguageCorrection = true
+    request.recognitionLanguages = ["zh-Hans", "zh-Hant", "en-US"]
+    let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
+    do {
+      try handler.perform([request])
+    } catch {
+      continuation.resume(returning: nil)
+    }
+  }
 }
 
 private struct BonsaiNativeSearchModifier: ViewModifier {
@@ -163,15 +526,119 @@ private struct BonsaiNativeSearchModifier: ViewModifier {
   }
 }
 
+private struct BonsaiNativeNavigationTitleModifier: ViewModifier {
+  @ObservedObject var node: BonsaiNativeNode
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if let title = node.navigationTitle {
+      content
+        .navigationTitle(title)
+#if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(.clear, for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+#endif
+    } else {
+      content
+    }
+  }
+}
+
 private struct BonsaiNativeNodeModifiers: ViewModifier {
   @ObservedObject var node: BonsaiNativeNode
   @ObservedObject var model: BonsaiNativeHostModel
 
   func body(content: Content) -> some View {
-    content
-      .padding(node.padding ?? EdgeInsets())
-      .frame(width: node.frameWidth, height: node.frameHeight)
+    bottomSafeAreaInset(
+      tapAction(
+        regularMaterialPanel(
+          content
+            .padding(node.padding ?? EdgeInsets())
+            .frame(width: node.frameWidth, height: node.frameHeight)
+        )
+      )
+    )
       .modifier(BonsaiNativeSearchModifier(node: node, model: model))
+      .modifier(BonsaiNativeNavigationTitleModifier(node: node))
+      .alert(
+        node.alertTitle,
+        isPresented: Binding(
+          get: { node.isAlertPresented },
+          set: { presented in
+            node.isAlertPresented = presented
+            if !presented {
+              model.sendClick(node.alertDismissEventId)
+            }
+          }
+        )
+      ) {
+        if node.alertText != nil {
+          TextField(
+            node.alertPlaceholder ?? "",
+            text: Binding(
+              get: { node.alertText ?? "" },
+              set: { value in
+                node.alertText = value
+                model.sendChange(node.alertTextEventId, text: value)
+              }
+            )
+          )
+        }
+        ForEach(node.alertActions) { action in
+          Button(role: alertButtonRole(action.role)) {
+            model.sendClick(action.eventId)
+          } label: {
+            Text(action.title)
+          }
+          .disabled(!action.isEnabled)
+        }
+      } message: {
+        if let message = node.alertMessage {
+          Text(message)
+        }
+      }
+      .confirmationDialog(
+        node.confirmationDialogTitle,
+        isPresented: Binding(
+          get: { node.isConfirmationDialogPresented },
+          set: { presented in
+            node.isConfirmationDialogPresented = presented
+            if !presented {
+              model.sendClick(node.confirmationDialogDismissEventId)
+            }
+          }
+        ),
+        titleVisibility: .visible
+      ) {
+        ForEach(node.confirmationDialogActions) { action in
+          Button(role: alertButtonRole(action.role)) {
+            model.sendClick(action.eventId)
+          } label: {
+            Text(action.title)
+          }
+          .disabled(!action.isEnabled)
+        }
+      } message: {
+        if let message = node.confirmationDialogMessage {
+          Text(message)
+        }
+      }
+      .popover(
+        isPresented: Binding(
+          get: { node.isPopoverPresented },
+          set: { presented in
+            node.isPopoverPresented = presented
+            if !presented {
+              model.sendClick(node.popoverDismissEventId)
+            }
+          }
+        )
+      ) {
+        if let popoverContent = node.popoverContent {
+          BonsaiNativeNodeView(node: popoverContent, model: model)
+        }
+      }
       .sheet(
         isPresented: Binding(
           get: { node.isSheetPresented },
@@ -185,17 +652,195 @@ private struct BonsaiNativeNodeModifiers: ViewModifier {
       ) {
         if let sheetContent = node.sheetContent {
           BonsaiNativeNodeView(node: sheetContent, model: model)
+            .presentationDetents(sheetPresentationDetents)
         }
       }
   }
+
+  private var sheetPresentationDetents: Set<PresentationDetent> {
+    guard !node.sheetDetents.isEmpty else { return [.large] }
+    return Set(node.sheetDetents.map { detent in
+      switch detent.kind {
+      case 0:
+        return .medium
+      case 2:
+        return .fraction(detent.value)
+      case 3:
+        return .height(detent.value)
+      default:
+        return .large
+      }
+    })
+  }
+
+  @ViewBuilder
+  private func bottomSafeAreaInset<InsetContent: View>(_ content: InsetContent) -> some View {
+    if let bottomSafeAreaInsetContent = node.bottomSafeAreaInsetContent {
+      content.safeAreaInset(edge: .bottom, spacing: 0) {
+        BonsaiNativeNodeView(node: bottomSafeAreaInsetContent, model: model)
+      }
+    } else {
+      content
+    }
+  }
+
+  @ViewBuilder
+  private func regularMaterialPanel<PanelContent: View>(_ content: PanelContent) -> some View {
+    if let cornerRadius = node.regularMaterialPanelCornerRadius {
+      content.background(
+        .regularMaterial,
+        in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+      )
+    } else {
+      content
+    }
+  }
+
+  @ViewBuilder
+  private func tapAction<TapContent: View>(_ content: TapContent) -> some View {
+    if let tapEventId = node.tapEventId {
+      content
+        .contentShape(.rect)
+        .onTapGesture {
+          model.sendClick(tapEventId)
+        }
+    } else {
+      content
+    }
+  }
 }
 
-private struct BonsaiNativeNodeView: View {
+private func alertButtonRole(_ rawRole: Int32) -> ButtonRole? {
+  switch rawRole {
+  case 1: return .cancel
+  case 2: return .destructive
+  default: return nil
+  }
+}
+
+private extension Color {
+  init?(hex: String) {
+    var value = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+    if value.hasPrefix("#") {
+      value.removeFirst()
+    }
+    guard value.count == 6, let raw = Int(value, radix: 16) else { return nil }
+    self.init(
+      red: Double((raw >> 16) & 0xff) / 255.0,
+      green: Double((raw >> 8) & 0xff) / 255.0,
+      blue: Double(raw & 0xff) / 255.0
+    )
+  }
+
+  func hexString() -> String? {
+    let uiColor = UIColor(self)
+    var red: CGFloat = 0
+    var green: CGFloat = 0
+    var blue: CGFloat = 0
+    var alpha: CGFloat = 0
+    guard uiColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+      return nil
+    }
+    return String(
+      format: "#%02X%02X%02X",
+      Int(round(red * 255)),
+      Int(round(green * 255)),
+      Int(round(blue * 255))
+    )
+  }
+}
+
+private struct BonsaiNativeTextFieldView: View {
   @ObservedObject var node: BonsaiNativeNode
   @ObservedObject var model: BonsaiNativeHostModel
 
   var body: some View {
+    if node.textFieldStyle == 1 {
+      textField
+        .textFieldStyle(.plain)
+        .font(.system(size: 18, weight: .regular))
+        .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+        .padding(.horizontal, 16)
+        .background(.bar, in: .rect(cornerRadius: 26, style: .continuous))
+    } else {
+      textField
+        .textFieldStyle(.roundedBorder)
+    }
+  }
+
+  private var textField: some View {
+    Group {
+      if node.isTextFieldSecure {
+        SecureField(
+          node.placeholder ?? "",
+          text: Binding(
+            get: { node.text },
+            set: { value in
+              node.text = value
+              model.sendChange(node.changeEventId, text: value)
+            }
+          )
+        )
+      } else {
+        TextField(
+          node.placeholder ?? "",
+          text: Binding(
+            get: { node.text },
+            set: { value in
+              node.text = value
+              model.sendChange(node.changeEventId, text: value)
+            }
+          )
+        )
+      }
+    }
+    .onSubmit {
+      model.sendClick(node.clickEventId)
+    }
+  }
+}
+
+private struct BonsaiNativeShareLinkView: View {
+  @ObservedObject var node: BonsaiNativeNode
+
+  var body: some View {
+    if let url = URL(string: node.shareURL) {
+      ShareLink(item: url) {
+        Label(node.text, systemImage: "square.and.arrow.up")
+      }
+    } else {
+      Label(node.text, systemImage: "square.and.arrow.up")
+        .foregroundStyle(.secondary)
+    }
+  }
+}
+
+private struct BonsaiNativeNodeView: View {
+  @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+  @Environment(\.bonsaiSuppressNativeToolbar) private var suppressNativeToolbar
+  @ObservedObject var node: BonsaiNativeNode
+  @ObservedObject var model: BonsaiNativeHostModel
+  @State private var isCompactSidebarOpen = false
+  @State private var compactSidebarDragOffset: CGFloat = 0
+  @State private var compactSidebarDragAxis: DragAxis?
+  @State private var toolbarExportFilename = "Export.txt"
+  @State private var toolbarExportContentType = "public.plain-text"
+  @State private var toolbarExportContent = ""
+  @State private var isToolbarExportPresented = false
+
+  private enum DragAxis {
+    case horizontal
+    case vertical
+  }
+
+  var body: some View {
     applyModifiers(to: base)
+      .fileExporter(
+        isPresented: $isToolbarExportPresented,
+        document: BonsaiNativeExportDocument(content: toolbarExportContent),
+        contentType: toolbarExportUTType,
+        defaultFilename: toolbarExportFilename
+      ) { _ in }
   }
 
   @ViewBuilder
@@ -208,22 +853,79 @@ private struct BonsaiNativeNodeView: View {
         .foregroundStyle(textColor(node.textColor))
 
     case .button:
-      Button(node.text) {
+      Button {
         model.sendClick(node.clickEventId)
+      } label: {
+        if let subtitle = node.buttonSubtitle {
+          VStack(spacing: 4) {
+            if let systemImage = node.systemImage {
+              Label(node.text, systemImage: systemImage)
+            } else {
+              Text(node.text)
+            }
+            Text(subtitle)
+              .font(.caption2)
+              .lineLimit(1)
+              .minimumScaleFactor(0.75)
+              .foregroundStyle(.secondary)
+          }
+          .frame(maxWidth: .infinity, minHeight: 58)
+        } else if let systemImage = node.systemImage {
+          if node.text.isEmpty || !node.isTitleVisible {
+            Image(systemName: systemImage)
+              .accessibilityLabel(node.text)
+          } else {
+            Label(node.text, systemImage: systemImage)
+          }
+        } else {
+          Text(node.text)
+        }
       }
+      .disabled(!node.isEnabled)
 
     case .textField:
-      TextField(
-        node.placeholder ?? "",
-        text: Binding(
-          get: { node.text },
+      BonsaiNativeTextFieldView(node: node, model: model)
+
+    case .toggle:
+      Toggle(
+        node.text,
+        isOn: Binding(
+          get: { node.isToggleOn },
           set: { value in
-            node.text = value
-            model.sendChange(node.changeEventId, text: value)
+            node.isToggleOn = value
+            model.sendChange(node.changeEventId, text: value ? "true" : "false")
           }
         )
       )
-      .textFieldStyle(.roundedBorder)
+      .disabled(!node.isEnabled)
+
+    case .textEditor:
+      ZStack(alignment: .topLeading) {
+        if node.text.isEmpty, let placeholder = node.placeholder {
+          Text(placeholder)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 8)
+        }
+        TextEditor(
+          text: Binding(
+            get: { node.text },
+            set: { value in
+              node.text = value
+              model.sendChange(node.changeEventId, text: value)
+            }
+          )
+        )
+        .frame(minHeight: 96)
+        .scrollContentBackground(.hidden)
+      }
+      .padding(.horizontal, 8)
+      .padding(.vertical, 4)
+      .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 8))
+
+    case .progressView:
+      ProgressView(value: node.progressValue)
+        .tint(.green)
 
     case .verticalStack:
       VStack(alignment: .leading, spacing: node.spacing) {
@@ -235,43 +937,123 @@ private struct BonsaiNativeNodeView: View {
         childViews
       }
 
+    case .zStack:
+      ZStack {
+        childViews
+      }
+
+    case .spacer:
+      Spacer()
+
+    case .divider:
+      Divider()
+
+    case .form:
+      Form {
+        childViews
+      }
+
     case .scrollView:
       ScrollView {
         childViews
       }
-      .background(Color(uiColor: .systemGroupedBackground))
+      .background(bonsaiHomeBodyBackground)
 
     case .list:
-      List {
-        ForEach(node.children) { child in
-          BonsaiNativeNodeView(node: child, model: model)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-            .listRowBackground(Color.clear)
-        }
-      }
-      .listStyle(.plain)
-      .scrollDisabled(true)
-      .scrollContentBackground(.hidden)
-      .contentMargins(.horizontal, 0, for: .scrollContent)
-      .environment(\.defaultMinListRowHeight, 1)
-      .frame(height: max(CGFloat(node.children.count) * 72, 1))
-      .background(Color(uiColor: .secondarySystemGroupedBackground))
-      .clipShape(.rect(cornerRadius: 24, style: .continuous))
+      listView
 
     case .navigationStack:
       NavigationStack {
-        childViews
+        VStack(spacing: 0) {
+          childViews
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
       }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+
+    case .navigationPathStack:
+      navigationPathStack
+
+    case .navigationLink:
+      NavigationLink {
+        if node.children.indices.contains(1) {
+          BonsaiNativeNodeView(node: node.children[1], model: model)
+            .onAppear {
+              model.sendClick(node.navigationActivateEventId)
+            }
+            .onDisappear {
+              model.sendClick(node.navigationDeactivateEventId)
+            }
+        } else {
+          EmptyView()
+        }
+      } label: {
+        if node.children.indices.contains(0) {
+          BonsaiNativeNodeView(node: node.children[0], model: model)
+        } else {
+          EmptyView()
+        }
+      }
+
+    case .navigationSplit:
+      navigationSplitView
+
+    case .adaptiveLayout:
+      adaptiveLayoutView
 
     case .tabView:
       tabView
 
+    case .sidebarSplit:
+      sidebarSplitView
+
     case .image:
-      Image(systemName: node.text)
+      BonsaiNativeImageView(node: node)
 
     case .listRow:
-      listRow
+      BonsaiNativeListRowView(node: node, model: model)
+
+    case .section:
+      section
+
+    case .picker:
+      picker
+
+    case .slider:
+      slider
+
+    case .stepper:
+      stepper
+
+    case .datePicker:
+      datePicker
+
+    case .colorPicker:
+      colorPicker
+
+    case .menu:
+      menu
+
+    case .disclosureGroup:
+      disclosureGroup
+
+    case .photoPicker:
+      BonsaiNativePhotoPickerView(node: node, model: model)
+        .disabled(!node.isEnabled)
+
+    case .fileExporter:
+      BonsaiNativeFileExporterView(node: node)
+        .disabled(!node.isEnabled)
+
+    case .shareLink:
+      BonsaiNativeShareLinkView(node: node)
+        .disabled(!node.isEnabled)
+
+    case .fileImporter:
+      BonsaiNativeFileImporterView(node: node, model: model)
+
+    case .cameraCapture:
+      BonsaiNativeCameraCaptureView(node: node, model: model)
 
     case .customView:
       Text(node.text)
@@ -284,6 +1066,210 @@ private struct BonsaiNativeNodeView: View {
       BonsaiNativeNodeView(node: child, model: model)
     }
   }
+
+  private var listView: some View {
+    List {
+      ForEach(Array(node.children.enumerated()), id: \.element.id) { _, child in
+        BonsaiNativeNodeView(node: child, model: model)
+      }
+      .onDelete { offsets in
+        guard let index = offsets.first else { return }
+        model.sendChange(node.listDeleteEventId, text: String(index))
+      }
+      .onMove { source, destination in
+        guard let fromIndex = source.first else { return }
+        model.sendChange(node.listMoveEventId, text: "\(fromIndex):\(destination)")
+      }
+    }
+    .environment(\.editMode, .constant(node.isListEditMode ? .active : .inactive))
+    .refreshable {
+      model.sendClick(node.listRefreshEventId)
+    }
+    .listStyle(.insetGrouped)
+    .scrollContentBackground(.hidden)
+    .background(bonsaiHomeBodyBackground)
+  }
+
+  private var navigationPathBinding: Binding<[String]> {
+    Binding(
+      get: { node.navigationPath },
+      set: { value in
+        node.navigationPath = value
+        model.sendChange(node.navigationPathEventId, text: value.joined(separator: "\n"))
+      }
+    )
+  }
+
+  private var navigationPathStack: some View {
+    NavigationStack(path: navigationPathBinding) {
+      Group {
+        if let root = node.children.first {
+          BonsaiNativeNodeView(node: root, model: model)
+        } else {
+          EmptyView()
+        }
+      }
+      .navigationDestination(for: String.self) { destinationId in
+        if let index = node.navigationDestinationIds.firstIndex(of: destinationId),
+           node.children.indices.contains(index + 1) {
+          BonsaiNativeNodeView(node: node.children[index + 1], model: model)
+        } else {
+          EmptyView()
+        }
+      }
+    }
+  }
+
+  private var section: some View {
+    Section {
+      childViews
+    } header: {
+      if !node.sectionTitle.isEmpty {
+        Text(node.sectionTitle)
+      }
+    }
+  }
+
+  private var pickerSelection: Binding<String> {
+    Binding(
+      get: { node.pickerSelected },
+      set: { value in
+        node.pickerSelected = value
+        model.sendChange(node.pickerEventId, text: value)
+      }
+    )
+  }
+
+  private var picker: some View {
+    HStack {
+      Text(node.text)
+        .foregroundStyle(.primary)
+      Spacer(minLength: 12)
+      Picker(node.text, selection: pickerSelection) {
+        ForEach(node.pickerOptions) { option in
+          Text(option.title).tag(option.id)
+        }
+      }
+      .labelsHidden()
+      .pickerStyle(.menu)
+    }
+    .frame(minHeight: 52)
+    .padding(.horizontal, 16)
+  }
+
+  private var slider: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack {
+        Text(node.text)
+        Spacer()
+        Text(node.sliderValue, format: .number.precision(.fractionLength(2)))
+          .foregroundStyle(.secondary)
+      }
+      Slider(
+        value: Binding(
+          get: { node.sliderValue },
+          set: { value in
+            node.sliderValue = value
+            model.sendChange(node.changeEventId, text: String(value))
+          }
+        ),
+        in: node.sliderMin...node.sliderMax
+      )
+    }
+  }
+
+  private var stepper: some View {
+    Stepper(
+      value: Binding(
+        get: { Int(node.stepperValue) },
+        set: { value in
+          node.stepperValue = Int32(value)
+          model.sendChange(node.changeEventId, text: String(value))
+        }
+      ),
+      in: Int(node.stepperMin)...Int(node.stepperMax),
+      step: Int(node.stepperStep)
+    ) {
+      Text("\(node.text): \(node.stepperValue)")
+    }
+  }
+
+  private var datePickerDate: Binding<Date> {
+    Binding(
+      get: { Self.dateFormatter.date(from: node.selectedDateText) ?? Date() },
+      set: { date in
+        let selected = Self.dateFormatter.string(from: date)
+        node.selectedDateText = selected
+        model.sendChange(node.changeEventId, text: selected)
+      }
+    )
+  }
+
+  private var datePicker: some View {
+    DatePicker(node.text, selection: datePickerDate, displayedComponents: .date)
+  }
+
+  private var colorPickerColor: Binding<Color> {
+    Binding(
+      get: { Color(hex: node.selectedColorText) ?? .accentColor },
+      set: { color in
+        let selected = color.hexString() ?? node.selectedColorText
+        node.selectedColorText = selected
+        model.sendChange(node.changeEventId, text: selected)
+      }
+    )
+  }
+
+  private var colorPicker: some View {
+    ColorPicker(node.text, selection: colorPickerColor)
+  }
+
+  private var menu: some View {
+    Menu {
+      ForEach(node.menuActions) { action in
+        Button(role: action.style == 1 ? .destructive : nil) {
+          model.sendClick(action.eventId)
+        } label: {
+          if let systemImage = action.systemImage {
+            Label(action.title, systemImage: systemImage)
+          } else {
+            Text(action.title)
+          }
+        }
+        .disabled(!action.isEnabled)
+      }
+    } label: {
+      if let systemImage = node.systemImage {
+        Label(node.text, systemImage: systemImage)
+      } else {
+        Text(node.text)
+      }
+    }
+  }
+
+  private var disclosureGroup: some View {
+    DisclosureGroup(
+      isExpanded: Binding(
+        get: { node.isDisclosureExpanded },
+        set: { isExpanded in
+          node.isDisclosureExpanded = isExpanded
+          model.sendChange(node.changeEventId, text: isExpanded ? "true" : "false")
+        }
+      )
+    ) {
+      childViews
+    } label: {
+      Text(node.text)
+    }
+  }
+
+  private static let dateFormatter: DateFormatter = {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd"
+    return formatter
+  }()
 
   private func textFont(_ style: Int32) -> Font {
     switch style {
@@ -317,83 +1303,6 @@ private struct BonsaiNativeNodeView: View {
     }
   }
 
-  private var listRow: some View {
-    VStack(spacing: 0) {
-      HStack(spacing: 14) {
-        if let leadingImage = node.rowLeadingSystemImage {
-          Button {
-            withAnimation(.spring(response: 0.26, dampingFraction: 0.78)) {
-              model.sendClick(node.rowLeadingEventId)
-            }
-          } label: {
-            Image(
-              systemName: node.rowLeadingSelected
-                ? (node.rowLeadingSelectedSystemImage ?? leadingImage)
-                : leadingImage
-            )
-              .font(.system(size: 25, weight: .regular))
-              .symbolRenderingMode(.hierarchical)
-              .foregroundStyle(
-                node.rowLeadingSelected
-                  ? Color.green
-                  : Color.secondary.opacity(0.35)
-              )
-              .frame(width: 32, height: 32)
-              .contentShape(.circle)
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel(node.rowLeadingAccessibilityLabel)
-        }
-
-        VStack(alignment: .leading, spacing: 3) {
-          Text(node.text)
-            .font(.subheadline)
-            .foregroundStyle(node.rowTitleStrikethrough ? .secondary : .primary)
-            .strikethrough(node.rowTitleStrikethrough, color: .secondary)
-            .lineLimit(1)
-          if !node.rowSubtitle.isEmpty {
-            Text(node.rowSubtitle)
-              .font(.subheadline)
-              .foregroundStyle(.secondary)
-              .lineLimit(1)
-          }
-        }
-        .layoutPriority(1)
-
-        Spacer(minLength: 12)
-
-        if !node.rowTrailingText.isEmpty {
-          Text(node.rowTrailingText)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .fixedSize(horizontal: true, vertical: false)
-            .layoutPriority(2)
-        }
-      }
-      .frame(minHeight: 71)
-
-      Divider()
-        .padding(.leading, node.rowLeadingSystemImage == nil ? 0 : 46)
-    }
-    .padding(.horizontal, 16)
-    .contentShape(.rect)
-    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-      ForEach(node.rowActions) { action in
-        Button(role: action.style == 1 ? .destructive : nil) {
-          model.sendClick(action.eventId)
-        } label: {
-          if let systemImage = action.systemImage {
-            Label(action.title, systemImage: systemImage)
-          } else {
-            Text(action.title)
-          }
-        }
-        .tint(action.style == 1 ? .red : .blue)
-      }
-    }
-  }
-
   private var tabSelection: Binding<String> {
     Binding(
       get: { node.selectedTabId },
@@ -402,6 +1311,518 @@ private struct BonsaiNativeNodeView: View {
         model.sendChange(node.tabSelectEventId, text: value)
       }
     )
+  }
+
+  private var selectedRouteIndex: Int? {
+    node.tabs.firstIndex { tab in
+      tab.id == node.selectedTabId
+    }
+  }
+
+  private var selectedRouteTitle: String {
+    node.tabs.first { tab in
+      tab.id == node.selectedTabId
+    }?.title ?? node.tabs.first?.title ?? sidebarTitle
+  }
+
+  private var selectedRouteToolbarItems: [BonsaiNativeToolbarItem] {
+    guard let selectedRouteIndex, selectedRouteIndex < node.children.count else {
+      return []
+    }
+    return node.children[selectedRouteIndex].toolbarItems
+  }
+
+  @ViewBuilder
+  private var selectedRouteDetail: some View {
+    if let selectedRouteIndex, selectedRouteIndex < node.children.count {
+      BonsaiNativeNodeView(node: node.children[selectedRouteIndex], model: model)
+    } else if let firstChild = node.children.first {
+      BonsaiNativeNodeView(node: firstChild, model: model)
+    } else {
+      EmptyView()
+    }
+  }
+
+  @ViewBuilder
+  private var sidebarSplitView: some View {
+    if horizontalSizeClass == .compact {
+      compactSidebarSplitView
+    } else {
+      regularSidebarSplitView
+    }
+  }
+
+  private var regularSidebarSplitView: some View {
+    NavigationSplitView {
+      List {
+        sidebarRouteButtons
+      }
+      .navigationTitle(sidebarTitle)
+    } detail: {
+      selectedRouteDetail
+    }
+  }
+
+  private var compactSidebarSplitView: some View {
+    GeometryReader { proxy in
+      let revealWidth = proxy.size.width
+      let visibleWidth = compactSidebarVisibleWidth(revealWidth: revealWidth)
+      let progress = revealWidth > 0 ? visibleWidth / revealWidth : 0
+
+      ZStack(alignment: .leading) {
+        bonsaiHomeBodyBackground
+          .ignoresSafeArea()
+
+        compactSidebarContent
+          .frame(width: revealWidth, height: proxy.size.height, alignment: .topLeading)
+          .background(bonsaiHomeBodyBackground.ignoresSafeArea())
+          .opacity(progress)
+
+        ZStack(alignment: .top) {
+          if node.sidebarCompactTopBarVisible {
+            selectedRouteDetail
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+              .padding(.top, 48)
+              .environment(\.bonsaiSuppressNativeToolbar, true)
+
+            compactSidebarTopBar
+              .offset(y: -12)
+          } else {
+            selectedRouteDetail
+              .frame(maxWidth: .infinity, maxHeight: .infinity)
+          }
+        }
+        .frame(width: proxy.size.width, height: proxy.size.height)
+        .background(bonsaiHomeBodyBackground)
+        .offset(x: visibleWidth)
+        .disabled(isCompactSidebarOpen)
+        .clipShape(RoundedRectangle(cornerRadius: 28 * progress, style: .continuous))
+
+        if isCompactSidebarOpen {
+          Color.clear
+            .frame(width: max(0, proxy.size.width - visibleWidth), height: proxy.size.height)
+            .contentShape(Rectangle())
+            .offset(x: visibleWidth)
+            .onTapGesture {
+              setCompactSidebarOpen(false)
+            }
+        }
+      }
+      .frame(width: proxy.size.width, height: proxy.size.height)
+      .clipped()
+      .contentShape(Rectangle())
+      .simultaneousGesture(
+        DragGesture(minimumDistance: 16, coordinateSpace: .global)
+          .onChanged { value in
+            handleCompactSidebarDragChanged(value, revealWidth: revealWidth)
+          }
+          .onEnded { value in
+            handleCompactSidebarDragEnded(value, revealWidth: revealWidth)
+          }
+      )
+    }
+  }
+
+  private var compactSidebarContent: some View {
+    VStack(alignment: .leading, spacing: 28) {
+      HStack(alignment: .center, spacing: 16) {
+        Text(sidebarTitle)
+          .font(.system(size: 28, weight: .bold))
+          .foregroundStyle(.primary)
+          .lineLimit(1)
+          .accessibilityAddTraits(.isHeader)
+
+        Spacer(minLength: 12)
+
+        sidebarHeaderActionButton
+      }
+      .padding(.horizontal, 12)
+
+      VStack(alignment: .leading, spacing: 0) {
+        sidebarRouteButtons
+      }
+
+      Spacer()
+
+      sidebarBottomControls
+    }
+    .padding(.top, 54)
+    .padding(.bottom, 34)
+    .padding(.horizontal, 12)
+    .frame(maxHeight: .infinity, alignment: .topLeading)
+  }
+
+  private func compactSidebarVisibleWidth(revealWidth: CGFloat) -> CGFloat {
+    max(0, min(revealWidth, (isCompactSidebarOpen ? revealWidth : 0) + compactSidebarDragOffset))
+  }
+
+  private func setCompactSidebarOpen(_ isOpen: Bool) {
+    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+      isCompactSidebarOpen = isOpen
+      compactSidebarDragOffset = 0
+      compactSidebarDragAxis = nil
+    }
+  }
+
+  private func handleCompactSidebarDragChanged(
+    _ value: DragGesture.Value,
+    revealWidth: CGFloat
+  ) {
+    let horizontal = value.translation.width
+    let vertical = value.translation.height
+    if compactSidebarDragAxis == nil, abs(horizontal) > 5 || abs(vertical) > 5 {
+      compactSidebarDragAxis = abs(horizontal) >= abs(vertical) ? .horizontal : .vertical
+    }
+    guard compactSidebarDragAxis == .horizontal else { return }
+    let baseWidth = isCompactSidebarOpen ? revealWidth : 0
+    compactSidebarDragOffset = max(-baseWidth, min(revealWidth - baseWidth, horizontal))
+  }
+
+  private func handleCompactSidebarDragEnded(
+    _ value: DragGesture.Value,
+    revealWidth: CGFloat
+  ) {
+    defer {
+      compactSidebarDragAxis = nil
+    }
+    guard compactSidebarDragAxis == .horizontal else {
+      compactSidebarDragOffset = 0
+      return
+    }
+    let visibleWidth = compactSidebarVisibleWidth(revealWidth: revealWidth)
+    let shouldOpen: Bool
+    if isCompactSidebarOpen {
+      let predictedCloseDistance = max(0, -value.predictedEndTranslation.width)
+      let currentCloseDistance = max(0, -compactSidebarDragOffset)
+      shouldOpen =
+        predictedCloseDistance < max(56, revealWidth * 0.18)
+        && currentCloseDistance < max(88, revealWidth * 0.28)
+    } else {
+      let predictedVisibleWidth = max(0, min(revealWidth, value.predictedEndTranslation.width))
+      shouldOpen = predictedVisibleWidth > revealWidth * 0.48 || visibleWidth > revealWidth * 0.55
+    }
+    setCompactSidebarOpen(shouldOpen)
+  }
+
+  private var compactSidebarTopBar: some View {
+    HStack {
+      Button {
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) {
+          isCompactSidebarOpen = true
+        }
+      } label: {
+        VStack(alignment: .leading, spacing: 7) {
+          Capsule()
+            .fill(Color.primary)
+            .frame(width: 22, height: 2.2)
+          Capsule()
+            .fill(Color.primary)
+            .frame(width: 17, height: 2.2)
+        }
+        .modifier(BonsaiHeaderIconChrome())
+        .environment(\.isEnabled, true)
+      }
+      .buttonStyle(.plain)
+
+      Spacer()
+
+      Text(selectedRouteTitle)
+        .font(.title3.weight(.semibold))
+        .lineLimit(1)
+
+      Spacer()
+
+      compactToolbarItems
+    }
+    .padding(.horizontal, 22)
+    .padding(.top, 8)
+    .padding(.bottom, 24)
+    .background(bonsaiHomeBodyBackground)
+    .allowsHitTesting(!isCompactSidebarOpen)
+  }
+
+  private var compactToolbarItems: some View {
+    HStack(spacing: 8) {
+      ForEach(selectedRouteToolbarItems) { item in
+        if item.menuActions.isEmpty {
+          Button {
+            if let eventId = item.eventId {
+              model.sendClick(eventId)
+            }
+          } label: {
+            toolbarItemLabel(item)
+          }
+          .buttonStyle(.plain)
+          .disabled(!item.isEnabled)
+        } else {
+          Menu {
+            ForEach(item.menuActions) { action in
+              Button(role: action.style == 1 ? .destructive : nil) {
+                handleToolbarMenuAction(action)
+              } label: {
+                if let systemImage = action.systemImage {
+                  Label(action.title, systemImage: systemImage)
+                } else {
+                  Text(action.title)
+                }
+              }
+            }
+          } label: {
+            toolbarItemLabel(item)
+          }
+          .buttonStyle(.plain)
+          .disabled(!item.isEnabled)
+        }
+      }
+    }
+    .frame(minWidth: 56, minHeight: 56, alignment: .trailing)
+  }
+
+  private func toolbarItemLabel(_ item: BonsaiNativeToolbarItem) -> some View {
+    Group {
+      if let systemImage = item.systemImage {
+        Image(systemName: systemImage)
+          .font(.system(size: 16, weight: .semibold))
+          .accessibilityLabel(item.title)
+          .modifier(BonsaiHeaderIconChrome())
+      } else {
+        Text(item.title)
+          .font(.body.weight(.semibold))
+          .modifier(BonsaiHeaderIconChrome())
+      }
+    }
+  }
+
+  private var toolbarExportUTType: UTType {
+    UTType(toolbarExportContentType) ?? .plainText
+  }
+
+  private func handleToolbarMenuAction(_ action: BonsaiNativeRowAction) {
+    if let filename = action.exportFilename,
+       let contentType = action.exportContentType,
+       let content = action.exportContent {
+      toolbarExportFilename = filename
+      toolbarExportContentType = contentType
+      toolbarExportContent = content
+      isToolbarExportPresented = true
+    }
+    model.sendClick(action.eventId)
+  }
+
+  @ViewBuilder
+  private var sidebarRouteButtons: some View {
+    if node.sidebarActions.isEmpty {
+      ForEach(node.tabs) { tab in
+        Button {
+          node.selectedTabId = tab.id
+          model.sendChange(node.tabSelectEventId, text: tab.id)
+          withAnimation(.easeOut(duration: 0.18)) {
+            isCompactSidebarOpen = false
+          }
+        } label: {
+          sidebarRowLabel(
+            title: tab.title,
+            systemImage: tab.systemImage,
+            isSelected: tab.id == node.selectedTabId
+          )
+        }
+        .buttonStyle(.plain)
+      }
+    } else {
+      ForEach(node.sidebarActions) { action in
+        if action.menuActions.isEmpty {
+          Button {
+            if let eventId = action.eventId {
+              model.sendClick(eventId)
+            }
+            withAnimation(.easeOut(duration: 0.18)) {
+              isCompactSidebarOpen = false
+            }
+          } label: {
+            sidebarRowLabel(
+              title: action.title,
+              systemImage: action.systemImage,
+              isSelected: action.id == node.selectedTabId
+            )
+          }
+          .buttonStyle(.plain)
+        } else {
+          Menu {
+            ForEach(action.menuActions) { menuAction in
+              Button(role: menuAction.style == 1 ? .destructive : nil) {
+                if let eventId = menuAction.eventId {
+                  model.sendClick(eventId)
+                }
+                withAnimation(.easeOut(duration: 0.18)) {
+                  isCompactSidebarOpen = false
+                }
+              } label: {
+                if let systemImage = menuAction.systemImage {
+                  Label(menuAction.title, systemImage: systemImage)
+                } else {
+                  Text(menuAction.title)
+                }
+              }
+            }
+          } label: {
+            sidebarRowLabel(
+              title: action.title,
+              systemImage: action.systemImage,
+              isSelected: action.id == node.selectedTabId
+            )
+          }
+          .buttonStyle(.plain)
+        }
+      }
+    }
+  }
+
+  private func sidebarRowLabel(title: String, systemImage: String?, isSelected: Bool) -> some View {
+    HStack(spacing: 12) {
+      Image(systemName: systemImage ?? "circle")
+        .font(.system(size: 18, weight: .semibold))
+        .foregroundStyle(.primary)
+        .frame(width: 24)
+
+      Text(title)
+        .font(.system(size: 16, weight: .semibold))
+        .foregroundStyle(.primary)
+        .lineLimit(1)
+    }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .frame(height: 52)
+      .padding(.horizontal, 12)
+      .background(
+        isSelected
+          ? Color.primary.opacity(0.06)
+          : Color.clear,
+        in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+      )
+      .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+  }
+
+  @ViewBuilder
+  private var sidebarHeaderActionButton: some View {
+    if let action = node.sidebarHeaderAction {
+      Button {
+        if let eventId = action.eventId {
+          model.sendClick(eventId)
+        }
+        withAnimation(.easeOut(duration: 0.18)) {
+          isCompactSidebarOpen = false
+        }
+      } label: {
+        Image(systemName: action.systemImage ?? "person.crop.circle")
+          .font(.headline.weight(.semibold))
+          .frame(width: 44, height: 44)
+          .contentShape(Circle())
+      }
+      .frame(width: 44, height: 44)
+      .buttonStyle(.plain)
+      .bonsaiLiquidGlassPanel(cornerRadius: 22, isInteractive: true, isTransparent: true)
+      .accessibilityLabel(action.title)
+    } else {
+      Button {
+        withAnimation(.easeOut(duration: 0.18)) {
+          isCompactSidebarOpen = false
+        }
+      } label: {
+        Image(systemName: "xmark")
+          .font(.headline.weight(.semibold))
+          .frame(width: 40, height: 40)
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  @ViewBuilder
+  private var sidebarBottomControls: some View {
+    if node.sidebarBottomSearchPlaceholder != nil || node.sidebarBottomAction != nil {
+      HStack(spacing: 12) {
+        if let placeholder = node.sidebarBottomSearchPlaceholder {
+          HStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+              .font(.body.weight(.medium))
+              .foregroundStyle(.secondary)
+            TextField(
+              placeholder,
+              text: Binding(
+                get: { node.sidebarBottomSearchText },
+                set: { value in
+                  node.sidebarBottomSearchText = value
+                  model.sendChange(node.sidebarBottomSearchEventId, text: value)
+                }
+              )
+            )
+              .textFieldStyle(.plain)
+          }
+          .padding(.horizontal, 16)
+          .frame(maxWidth: .infinity)
+          .frame(height: 52)
+          .bonsaiLiquidGlassPanel(cornerRadius: 26, isInteractive: true)
+        }
+
+        if let action = node.sidebarBottomAction {
+          Button {
+            if let eventId = action.eventId {
+              model.sendClick(eventId)
+            }
+            withAnimation(.easeOut(duration: 0.18)) {
+              isCompactSidebarOpen = false
+            }
+          } label: {
+            Label(action.title, systemImage: action.systemImage ?? "square.and.pencil")
+              .font(.body.weight(.semibold))
+              .foregroundStyle(.white)
+              .padding(.horizontal, 22)
+              .frame(height: 52)
+          }
+          .buttonStyle(.plain)
+          .background(Color.black, in: Capsule())
+        }
+      }
+      .padding(.bottom, 8)
+    }
+  }
+
+  private var sidebarTitle: String {
+    node.sidebarTitle
+      ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String
+      ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleName") as? String
+      ?? "Menu"
+  }
+
+  @ViewBuilder
+  private var navigationSplitView: some View {
+    NavigationSplitView {
+      if node.children.indices.contains(0) {
+        BonsaiNativeNodeView(node: node.children[0], model: model)
+      } else {
+        EmptyView()
+      }
+    } content: {
+      if node.children.indices.contains(1) {
+        BonsaiNativeNodeView(node: node.children[1], model: model)
+      } else {
+        EmptyView()
+      }
+    } detail: {
+      if node.children.indices.contains(2) {
+        BonsaiNativeNodeView(node: node.children[2], model: model)
+      } else {
+        EmptyView()
+      }
+    }
+  }
+
+  @ViewBuilder
+  private var adaptiveLayoutView: some View {
+    let index = horizontalSizeClass == .compact ? 0 : 1
+    if node.children.indices.contains(index) {
+      BonsaiNativeNodeView(node: node.children[index], model: model)
+    } else {
+      EmptyView()
+    }
   }
 
   @ViewBuilder
@@ -422,9 +1843,7 @@ private struct BonsaiNativeNodeView: View {
           let systemImage = tab.systemImage ?? "circle"
           if tab.role == 1 {
             Tab(value: tab.id, role: .search) {
-              NavigationStack {
-                BonsaiNativeNodeView(node: node.children[index], model: model)
-              }
+              searchTabContent(index: index)
             } label: {
               Label(tab.title, systemImage: systemImage)
             }
@@ -435,9 +1854,7 @@ private struct BonsaiNativeNodeView: View {
               value: tab.id,
               role: nil
             ) {
-              NavigationStack {
-                BonsaiNativeNodeView(node: node.children[index], model: model)
-              }
+              BonsaiNativeNodeView(node: node.children[index], model: model)
             }
           }
         }
@@ -448,6 +1865,19 @@ private struct BonsaiNativeNodeView: View {
       content.tabViewSearchActivation(.searchTabSelection)
     } else {
       content
+    }
+  }
+
+  @ViewBuilder
+  @available(iOS 18.0, *)
+  private func searchTabContent(index: Int) -> some View {
+    if #available(iOS 26.0, *) {
+      NavigationStack {
+        BonsaiNativeNodeView(node: node.children[index], model: model)
+      }
+      .tabViewSearchActivation(.searchTabSelection)
+    } else {
+      BonsaiNativeNodeView(node: node.children[index], model: model)
     }
   }
 
@@ -469,7 +1899,471 @@ private struct BonsaiNativeNodeView: View {
   }
 
   private func applyModifiers<Content: View>(to content: Content) -> some View {
-    content.modifier(BonsaiNativeNodeModifiers(node: node, model: model))
+    content
+      .modifier(BonsaiNativeNodeModifiers(node: node, model: model))
+      .toolbar {
+        if !suppressNativeToolbar {
+          nativeToolbarItems
+        }
+      }
+  }
+
+  @ToolbarContentBuilder
+  private var nativeToolbarItems: some ToolbarContent {
+    ToolbarItemGroup(placement: .automatic) {
+      ForEach(node.toolbarItems) { item in
+        if item.menuActions.isEmpty {
+          Button {
+            if let eventId = item.eventId {
+              model.sendClick(eventId)
+            }
+          } label: {
+            toolbarItemLabel(item)
+          }
+          .buttonStyle(.plain)
+          .disabled(!item.isEnabled)
+        } else {
+          Menu {
+            ForEach(item.menuActions) { action in
+              Button(role: action.style == 1 ? .destructive : nil) {
+                handleToolbarMenuAction(action)
+              } label: {
+                if let systemImage = action.systemImage {
+                  Label(action.title, systemImage: systemImage)
+                } else {
+                  Text(action.title)
+                }
+              }
+            }
+          } label: {
+            toolbarItemLabel(item)
+          }
+          .buttonStyle(.plain)
+          .disabled(!item.isEnabled)
+        }
+      }
+    }
+  }
+}
+
+private struct BonsaiNativeListRowView: View {
+  @ObservedObject var node: BonsaiNativeNode
+  @ObservedObject var model: BonsaiNativeHostModel
+
+  var body: some View {
+    rowContent
+      .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+        rowSwipeButtons
+      }
+  }
+
+  @ViewBuilder
+  private var rowContent: some View {
+    if node.rowMenuActions.isEmpty {
+      rowBody
+        .contentShape(.rect)
+        .onTapGesture {
+          model.sendClick(node.clickEventId)
+        }
+    } else {
+      Menu {
+        rowMenuButtons
+      } label: {
+        rowBody
+      }
+      .buttonStyle(.plain)
+    }
+  }
+
+  private var rowBody: some View {
+    HStack(spacing: 14) {
+      if let leadingImage = node.rowLeadingSystemImage {
+        Button {
+          withAnimation(.spring(response: 0.26, dampingFraction: 0.78)) {
+            model.sendClick(node.rowLeadingEventId)
+          }
+        } label: {
+          Image(
+            systemName: node.rowLeadingSelected
+              ? (node.rowLeadingSelectedSystemImage ?? leadingImage)
+              : leadingImage
+          )
+          .font(.system(size: 25, weight: .regular))
+          .symbolRenderingMode(.hierarchical)
+          .foregroundStyle(
+            node.rowLeadingSelected
+              ? Color.green
+              : Color.secondary.opacity(0.35)
+          )
+          .frame(width: 32, height: 32)
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(node.rowLeadingAccessibilityLabel)
+      } else if let leadingImage = node.rowStaticLeadingSystemImage {
+        Image(systemName: leadingImage)
+          .font(.system(size: 21, weight: .regular))
+          .symbolRenderingMode(.hierarchical)
+          .foregroundStyle(Color.accentColor)
+          .frame(width: 32, height: 32)
+      }
+
+      rowMainContent
+    }
+    .padding(.vertical, node.rowContentStyle == 2 ? 4 : 0)
+  }
+
+  @ViewBuilder
+  private var rowSwipeButtons: some View {
+    ForEach(node.rowActions) { action in
+      Button(role: action.style == 1 ? .destructive : nil) {
+        model.sendClick(action.eventId)
+      } label: {
+        if let systemImage = action.systemImage {
+          Label(action.title, systemImage: systemImage)
+        } else {
+          Text(action.title)
+        }
+      }
+      .tint(action.style == 1 ? .red : .blue)
+    }
+  }
+
+  @ViewBuilder
+  private var rowMenuButtons: some View {
+    ForEach(node.rowMenuActions) { action in
+      Button(role: action.style == 1 ? .destructive : nil) {
+        model.sendClick(action.eventId)
+      } label: {
+        if let systemImage = action.systemImage {
+          Label(action.title, systemImage: systemImage)
+        } else {
+          Text(action.title)
+        }
+      }
+    }
+  }
+
+  private var rowMainContent: some View {
+    Group {
+      if node.rowContentStyle == 1 {
+        deckPreviewRowMainContent
+      } else if node.rowContentStyle == 2 {
+        cardPreviewRowMainContent
+      } else {
+        standardRowMainContent
+      }
+    }
+  }
+
+  private var deckPreviewRowMainContent: some View {
+    HStack(spacing: 12) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(node.text)
+          .font(.headline)
+          .foregroundStyle(node.rowTitleStrikethrough ? .secondary : .primary)
+          .strikethrough(node.rowTitleStrikethrough, color: .secondary)
+        if !node.rowSubtitle.isEmpty {
+          Text(node.rowSubtitle)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+        }
+      }
+      .layoutPriority(1)
+
+      Spacer(minLength: 12)
+
+      rowAccessoryView
+    }
+  }
+
+  private var cardPreviewRowMainContent: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      rowPreviewImage(maxHeight: 160)
+      Text(node.text)
+        .font(.headline)
+        .foregroundStyle(node.rowTitleStrikethrough ? .secondary : .primary)
+        .strikethrough(node.rowTitleStrikethrough, color: .secondary)
+      if !node.rowSubtitle.isEmpty {
+        Text(node.rowSubtitle)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  @ViewBuilder
+  private func rowPreviewImage(maxHeight: CGFloat) -> some View {
+    if let path = node.rowPreviewImagePath,
+       !path.hasPrefix("r2://"),
+       FileManager.default.fileExists(atPath: path),
+       let image = UIImage(contentsOfFile: path) {
+      Image(uiImage: image)
+        .resizable()
+        .scaledToFit()
+        .frame(maxWidth: .infinity, maxHeight: maxHeight, alignment: .leading)
+        .clipShape(.rect(cornerRadius: 8, style: .continuous))
+    }
+  }
+
+  private var standardRowMainContent: some View {
+    HStack(spacing: 14) {
+      VStack(alignment: .leading, spacing: 3) {
+        Text(node.text)
+          .font(.subheadline)
+          .foregroundStyle(node.rowTitleStrikethrough ? .secondary : .primary)
+          .strikethrough(node.rowTitleStrikethrough, color: .secondary)
+          .lineLimit(1)
+        if !node.rowSubtitle.isEmpty {
+          Text(node.rowSubtitle)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        }
+      }
+      .layoutPriority(1)
+
+      Spacer(minLength: 12)
+
+      if !node.rowTrailingText.isEmpty {
+        Text(node.rowTrailingText)
+          .font(.caption)
+          .foregroundStyle(.secondary)
+          .lineLimit(1)
+          .fixedSize(horizontal: true, vertical: false)
+          .layoutPriority(2)
+      }
+
+      rowAccessoryView
+    }
+  }
+
+  @ViewBuilder
+  private var rowAccessoryView: some View {
+    if node.rowAccessory == 1 {
+      Image(systemName: "chevron.right")
+        .font(.system(size: 22, weight: .semibold))
+        .foregroundStyle(.tertiary)
+    }
+  }
+}
+
+private struct BonsaiNativePhotoPickerView: View {
+  @ObservedObject var node: BonsaiNativeNode
+  @ObservedObject var model: BonsaiNativeHostModel
+  @State private var selectedItem: PhotosPickerItem?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      PhotosPicker(selection: $selectedItem, matching: .images) {
+        if node.isTitleVisible {
+          Label(node.text, systemImage: node.systemImage ?? "photo")
+        } else {
+          Image(systemName: node.systemImage ?? "photo")
+            .accessibilityLabel(node.text)
+        }
+      }
+      if let selected = node.placeholder, !selected.isEmpty {
+        Label("Image attached", systemImage: "checkmark.circle.fill")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .onChange(of: selectedItem) { _, item in
+      guard let item else { return }
+      if node.wantsImagePayload {
+        Task {
+          guard let data = try? await item.loadTransferable(type: Data.self) else { return }
+          let preferredType = item.supportedContentTypes.first
+          let recognizedText = await recognizeText(in: data)
+          guard
+            let payload = try? saveImagePayload(
+              data: data,
+              mimeType: mimeType(for: preferredType),
+              idPrefix: "image",
+              recognizedText: recognizedText
+            )
+          else { return }
+          await MainActor.run {
+            node.placeholder = payload.id
+            model.sendChange(node.changeEventId, text: payload.eventText)
+          }
+        }
+      } else {
+        let imageId = item.itemIdentifier ?? UUID().uuidString
+        node.placeholder = imageId
+        model.sendChange(node.changeEventId, text: imageId)
+      }
+    }
+  }
+}
+
+private struct BonsaiNativeFileExporterView: View {
+  @ObservedObject var node: BonsaiNativeNode
+
+  var body: some View {
+    if let url = exportURL {
+      ShareLink(item: url) {
+        Label(node.text, systemImage: "square.and.arrow.up")
+      }
+    } else {
+      Label(node.text, systemImage: "square.and.arrow.up")
+        .foregroundStyle(.secondary)
+    }
+  }
+
+  private var exportURL: URL? {
+    guard !node.exportFilename.isEmpty else { return nil }
+    let directory = FileManager.default.temporaryDirectory
+      .appendingPathComponent("BonsaiNativeExports", isDirectory: true)
+    do {
+      try FileManager.default.createDirectory(
+        at: directory,
+        withIntermediateDirectories: true
+      )
+      let url = directory.appendingPathComponent(node.exportFilename)
+      try Data(node.exportContent.utf8).write(to: url, options: [.atomic])
+      return url
+    } catch {
+      return nil
+    }
+  }
+}
+
+private struct BonsaiNativeFileImporterView: View {
+  @ObservedObject var node: BonsaiNativeNode
+  @ObservedObject var model: BonsaiNativeHostModel
+  @State private var isPresented = false
+
+  var body: some View {
+    Button {
+      isPresented = true
+    } label: {
+      Label(node.text, systemImage: "square.and.arrow.down")
+    }
+    .fileImporter(
+      isPresented: $isPresented,
+      allowedContentTypes: contentTypes,
+      allowsMultipleSelection: false
+    ) { result in
+      guard
+        let url = try? result.get().first,
+        let content = readText(from: url)
+      else { return }
+      model.sendChange(node.changeEventId, text: content)
+    }
+  }
+
+  private var contentTypes: [UTType] {
+    let types = node.allowedContentTypes.compactMap { identifier in
+      UTType(identifier) ?? UTType(filenameExtension: identifier)
+    }
+    return types.isEmpty ? [.data] : types
+  }
+
+  private func readText(from url: URL) -> String? {
+    let shouldStopAccessing = url.startAccessingSecurityScopedResource()
+    defer {
+      if shouldStopAccessing {
+        url.stopAccessingSecurityScopedResource()
+      }
+    }
+    guard let data = try? Data(contentsOf: url) else { return nil }
+    return String(data: data, encoding: .utf8) ?? ""
+  }
+}
+
+private struct BonsaiNativeCameraCaptureView: View {
+  @ObservedObject var node: BonsaiNativeNode
+  @ObservedObject var model: BonsaiNativeHostModel
+  @State private var isPresented = false
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Button {
+        isPresented = true
+      } label: {
+        Label(node.text, systemImage: "camera")
+      }
+      .disabled(!UIImagePickerController.isSourceTypeAvailable(.camera))
+
+      if let captured = node.placeholder, !captured.isEmpty {
+        Label("Image attached", systemImage: "checkmark.circle.fill")
+          .font(.caption)
+          .foregroundStyle(.secondary)
+      }
+    }
+    .sheet(isPresented: $isPresented) {
+      BonsaiNativeCameraPicker { image in
+        if node.wantsImagePayload, let data = image.jpegData(compressionQuality: 0.92) {
+          Task {
+            let recognizedText = await recognizeText(in: data)
+            if let payload = try? saveImagePayload(
+              data: data,
+              mimeType: "image/jpeg",
+              idPrefix: "image",
+              recognizedText: recognizedText
+            ) {
+              await MainActor.run {
+                node.placeholder = payload.id
+                model.sendChange(node.changeEventId, text: payload.eventText)
+              }
+            }
+          }
+        } else {
+          let imageId = "camera://" + UUID().uuidString
+          node.placeholder = imageId
+          model.sendChange(node.changeEventId, text: imageId)
+        }
+        isPresented = false
+      } onCancel: {
+        isPresented = false
+      }
+    }
+  }
+}
+
+private struct BonsaiNativeCameraPicker: UIViewControllerRepresentable {
+  let onCapture: (UIImage) -> Void
+  let onCancel: () -> Void
+
+  func makeUIViewController(context: Context) -> UIImagePickerController {
+    let controller = UIImagePickerController()
+    controller.sourceType = .camera
+    controller.delegate = context.coordinator
+    return controller
+  }
+
+  func updateUIViewController(_ controller: UIImagePickerController, context: Context) {}
+
+  func makeCoordinator() -> Coordinator {
+    Coordinator(onCapture: onCapture, onCancel: onCancel)
+  }
+
+  final class Coordinator: NSObject, UINavigationControllerDelegate, UIImagePickerControllerDelegate {
+    let onCapture: (UIImage) -> Void
+    let onCancel: () -> Void
+
+    init(onCapture: @escaping (UIImage) -> Void, onCancel: @escaping () -> Void) {
+      self.onCapture = onCapture
+      self.onCancel = onCancel
+    }
+
+    func imagePickerController(
+      _ picker: UIImagePickerController,
+      didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+    ) {
+      guard let image = info[.originalImage] as? UIImage else {
+        onCancel()
+        return
+      }
+      onCapture(image)
+    }
+
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+      onCancel()
+    }
   }
 }
 
@@ -487,6 +2381,63 @@ public func bonsai_native_swiftui_run_application(_ callback: BonsaiNativeLaunch
     nil,
     NSStringFromClass(BonsaiNativeAppDelegate.self)
   )
+}
+
+@_cdecl("bonsai_native_swiftui_http_send_json")
+public func bonsai_native_swiftui_http_send_json(
+  _ methodPointer: UnsafePointer<CChar>?,
+  _ urlPointer: UnsafePointer<CChar>?,
+  _ authorizationPointer: UnsafePointer<CChar>?,
+  _ bodyPointer: UnsafePointer<CChar>?,
+  _ timeoutSeconds: Double,
+  _ context: UnsafeMutableRawPointer?,
+  _ callback: BonsaiNativeHTTPCallback?
+) {
+  let method = methodPointer.map { String(cString: $0) } ?? "GET"
+  let urlString = urlPointer.map { String(cString: $0) } ?? ""
+  let authorization = authorizationPointer.map { String(cString: $0) }
+  let body = bodyPointer.map { String(cString: $0) } ?? ""
+
+  guard let url = URL(string: urlString) else {
+    "Invalid URL: \(urlString)".withCString { pointer in
+      callback?(context, false, pointer)
+    }
+    return
+  }
+
+  var request = URLRequest(url: url)
+  request.httpMethod = method
+  request.timeoutInterval = timeoutSeconds > 0 ? timeoutSeconds : 30
+  request.setValue("application/json", forHTTPHeaderField: "Accept")
+  request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+  if let authorization, !authorization.isEmpty {
+    request.setValue(authorization, forHTTPHeaderField: "Authorization")
+  }
+  if !body.isEmpty {
+    request.httpBody = Data(body.utf8)
+  }
+
+  URLSession.shared.dataTask(with: request) { data, response, error in
+    let responseBody = data.flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    let result: (Bool, String)
+    if let error {
+      result = (false, error.localizedDescription)
+    } else if let httpResponse = response as? HTTPURLResponse,
+              !(200..<300).contains(httpResponse.statusCode) {
+      let message = responseBody.isEmpty
+        ? "HTTP \(httpResponse.statusCode)"
+        : "HTTP \(httpResponse.statusCode): \(responseBody)"
+      result = (false, message)
+    } else {
+      result = (true, responseBody)
+    }
+
+    DispatchQueue.main.async {
+      result.1.withCString { pointer in
+        callback?(context, result.0, pointer)
+      }
+    }
+  }.resume()
 }
 
 @_cdecl("bonsai_native_swiftui_set_padding")
@@ -521,6 +2472,15 @@ public func bonsai_native_swiftui_set_frame(
   node.frameHeight = height < 0 ? nil : CGFloat(height)
 }
 
+@_cdecl("bonsai_native_swiftui_set_regular_material_panel")
+public func bonsai_native_swiftui_set_regular_material_panel(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ cornerRadius: Double
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.regularMaterialPanelCornerRadius = cornerRadius < 0 ? nil : CGFloat(cornerRadius)
+}
+
 @_cdecl("bonsai_native_swiftui_create_node")
 public func bonsai_native_swiftui_create_node(_ rawKind: Int32) -> UnsafeMutableRawPointer? {
   guard let kind = NodeKind(rawValue: rawKind) else { return nil }
@@ -542,6 +2502,38 @@ public func bonsai_native_swiftui_set_text(
   node.text = textPointer.map(String.init(cString:)) ?? ""
 }
 
+@_cdecl("bonsai_native_swiftui_set_system_image")
+public func bonsai_native_swiftui_set_system_image(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ systemImagePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.systemImage = systemImagePointer.map(String.init(cString:))
+}
+
+@_cdecl("bonsai_native_swiftui_set_button_subtitle")
+public func bonsai_native_swiftui_set_button_subtitle(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ subtitlePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.buttonSubtitle = subtitlePointer.map(String.init(cString:))
+}
+
+@_cdecl("bonsai_native_swiftui_set_title_visible")
+public func bonsai_native_swiftui_set_title_visible(_ pointer: UnsafeMutableRawPointer?, _ isVisible: Bool) {
+  nativeNode(from: pointer)?.isTitleVisible = isVisible
+}
+
+@_cdecl("bonsai_native_swiftui_set_image_source")
+public func bonsai_native_swiftui_set_image_source(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ source: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.imageSource = source
+}
+
 @_cdecl("bonsai_native_swiftui_set_text_attributes")
 public func bonsai_native_swiftui_set_text_attributes(
   _ pointer: UnsafeMutableRawPointer?,
@@ -555,6 +2547,33 @@ public func bonsai_native_swiftui_set_text_attributes(
   node.textColor = color
 }
 
+@_cdecl("bonsai_native_swiftui_set_enabled")
+public func bonsai_native_swiftui_set_enabled(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ isEnabled: Bool
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.isEnabled = isEnabled
+}
+
+@_cdecl("bonsai_native_swiftui_set_progress")
+public func bonsai_native_swiftui_set_progress(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ value: Double
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.progressValue = min(max(value, 0), 1)
+}
+
+@_cdecl("bonsai_native_swiftui_set_image_payload_mode")
+public func bonsai_native_swiftui_set_image_payload_mode(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ wantsPayload: Bool
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.wantsImagePayload = wantsPayload
+}
+
 @_cdecl("bonsai_native_swiftui_set_placeholder")
 public func bonsai_native_swiftui_set_placeholder(
   _ pointer: UnsafeMutableRawPointer?,
@@ -562,6 +2581,35 @@ public func bonsai_native_swiftui_set_placeholder(
 ) {
   guard let node = nativeNode(from: pointer) else { return }
   node.placeholder = textPointer.map(String.init(cString:))
+}
+
+@_cdecl("bonsai_native_swiftui_set_text_field_style")
+public func bonsai_native_swiftui_set_text_field_style(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ style: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.textFieldStyle = style
+}
+
+@_cdecl("bonsai_native_swiftui_set_text_field_secure")
+public func bonsai_native_swiftui_set_text_field_secure(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ isSecure: Bool
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.isTextFieldSecure = isSecure
+}
+
+@_cdecl("bonsai_native_swiftui_set_toggle")
+public func bonsai_native_swiftui_set_toggle(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ isOn: Bool,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.isToggleOn = isOn
+  node.changeEventId = eventId < 0 ? nil : eventId
 }
 
 @_cdecl("bonsai_native_swiftui_set_spacing")
@@ -580,9 +2628,27 @@ public func bonsai_native_swiftui_set_children(
   _ count: Int32
 ) {
   guard let node = nativeNode(from: pointer), let childPointers else { return }
-  node.children = (0..<Int(count)).compactMap { index in
+  let children = (0..<Int(count)).compactMap { index in
     nativeNode(from: childPointers[index])
   }
+  if !sameNodeSequence(node.children, children) {
+    node.children = children
+  }
+}
+
+@_cdecl("bonsai_native_swiftui_set_list_behavior")
+public func bonsai_native_swiftui_set_list_behavior(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ refreshEventId: Int32,
+  _ deleteEventId: Int32,
+  _ moveEventId: Int32,
+  _ editMode: Bool
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.listRefreshEventId = refreshEventId < 0 ? nil : refreshEventId
+  node.listDeleteEventId = deleteEventId < 0 ? nil : deleteEventId
+  node.listMoveEventId = moveEventId < 0 ? nil : moveEventId
+  node.isListEditMode = editMode
 }
 
 @_cdecl("bonsai_native_swiftui_set_on_click")
@@ -592,6 +2658,26 @@ public func bonsai_native_swiftui_set_on_click(
 ) {
   guard let node = nativeNode(from: pointer) else { return }
   node.clickEventId = eventId < 0 ? nil : eventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_navigation_link_callbacks")
+public func bonsai_native_swiftui_set_navigation_link_callbacks(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ activateEventId: Int32,
+  _ deactivateEventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.navigationActivateEventId = activateEventId < 0 ? nil : activateEventId
+  node.navigationDeactivateEventId = deactivateEventId < 0 ? nil : deactivateEventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_tap_action")
+public func bonsai_native_swiftui_set_tap_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.tapEventId = eventId < 0 ? nil : eventId
 }
 
 @_cdecl("bonsai_native_swiftui_set_on_change")
@@ -621,6 +2707,24 @@ public func bonsai_native_swiftui_set_list_row_trailing_text(
   node.rowTrailingText = trailingTextPointer.map(String.init(cString:)) ?? ""
 }
 
+@_cdecl("bonsai_native_swiftui_set_list_row_content_style")
+public func bonsai_native_swiftui_set_list_row_content_style(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ contentStyle: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.rowContentStyle = contentStyle
+}
+
+@_cdecl("bonsai_native_swiftui_set_list_row_accessory")
+public func bonsai_native_swiftui_set_list_row_accessory(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ accessory: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.rowAccessory = accessory
+}
+
 @_cdecl("bonsai_native_swiftui_set_list_row_title_strikethrough")
 public func bonsai_native_swiftui_set_list_row_title_strikethrough(
   _ pointer: UnsafeMutableRawPointer?,
@@ -628,6 +2732,24 @@ public func bonsai_native_swiftui_set_list_row_title_strikethrough(
 ) {
   guard let node = nativeNode(from: pointer) else { return }
   node.rowTitleStrikethrough = titleStrikethrough
+}
+
+@_cdecl("bonsai_native_swiftui_set_list_row_leading_system_image")
+public func bonsai_native_swiftui_set_list_row_leading_system_image(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ systemImagePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.rowStaticLeadingSystemImage = systemImagePointer.map(String.init(cString:))
+}
+
+@_cdecl("bonsai_native_swiftui_set_list_row_preview_image_path")
+public func bonsai_native_swiftui_set_list_row_preview_image_path(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ imagePathPointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.rowPreviewImagePath = imagePathPointer.map(String.init(cString:))
 }
 
 @_cdecl("bonsai_native_swiftui_set_list_row_leading")
@@ -661,6 +2783,208 @@ public func bonsai_native_swiftui_set_list_row_leading_event(
   node.rowLeadingEventId = eventId < 0 ? nil : eventId
 }
 
+@_cdecl("bonsai_native_swiftui_set_section")
+public func bonsai_native_swiftui_set_section(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.sectionTitle = titlePointer.map(String.init(cString:)) ?? ""
+}
+
+@_cdecl("bonsai_native_swiftui_clear_picker")
+public func bonsai_native_swiftui_clear_picker(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ selectedPointer: UnsafePointer<CChar>?,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.text = titlePointer.map(String.init(cString:)) ?? ""
+  node.pickerSelected = selectedPointer.map(String.init(cString:)) ?? ""
+  node.pickerEventId = eventId < 0 ? nil : eventId
+  node.pickerOptions = []
+}
+
+@_cdecl("bonsai_native_swiftui_append_picker_option")
+public func bonsai_native_swiftui_append_picker_option(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ idPointer: UnsafePointer<CChar>?,
+  _ titlePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer), let idPointer, let titlePointer else { return }
+  node.pickerOptions.append(
+    BonsaiNativePickerOption(id: String(cString: idPointer), title: String(cString: titlePointer))
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_set_file_exporter")
+public func bonsai_native_swiftui_set_file_exporter(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ filenamePointer: UnsafePointer<CChar>?,
+  _ contentTypePointer: UnsafePointer<CChar>?,
+  _ contentPointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.exportFilename = filenamePointer.map(String.init(cString:)) ?? ""
+  node.exportContentType = contentTypePointer.map(String.init(cString:)) ?? ""
+  node.exportContent = contentPointer.map(String.init(cString:)) ?? ""
+}
+
+@_cdecl("bonsai_native_swiftui_set_share_link")
+public func bonsai_native_swiftui_set_share_link(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ urlPointer: UnsafePointer<CChar>?
+) {
+  nativeNode(from: pointer)?.shareURL = urlPointer.map(String.init(cString:)) ?? ""
+}
+
+@_cdecl("bonsai_native_swiftui_set_file_importer")
+public func bonsai_native_swiftui_set_file_importer(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ allowedTypesPointer: UnsafeMutablePointer<UnsafePointer<CChar>?>?,
+  _ count: Int32,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.allowedContentTypes = (0..<Int(count)).compactMap { index in
+    guard let typePointer = allowedTypesPointer?[index] else { return nil }
+    return String(cString: typePointer)
+  }
+  node.changeEventId = eventId < 0 ? nil : eventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_slider")
+public func bonsai_native_swiftui_set_slider(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ value: Double,
+  _ min: Double,
+  _ max: Double,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.text = titlePointer.map(String.init(cString:)) ?? ""
+  node.sliderValue = value
+  node.sliderMin = min
+  node.sliderMax = max
+  node.changeEventId = eventId < 0 ? nil : eventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_stepper")
+public func bonsai_native_swiftui_set_stepper(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ value: Int32,
+  _ min: Int32,
+  _ max: Int32,
+  _ step: Int32,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.text = titlePointer.map(String.init(cString:)) ?? ""
+  node.stepperValue = value
+  node.stepperMin = min
+  node.stepperMax = max
+  node.stepperStep = Swift.max(1, step)
+  node.changeEventId = eventId < 0 ? nil : eventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_date_picker")
+public func bonsai_native_swiftui_set_date_picker(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ selectedPointer: UnsafePointer<CChar>?,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.text = titlePointer.map(String.init(cString:)) ?? ""
+  node.selectedDateText = selectedPointer.map(String.init(cString:)) ?? ""
+  node.changeEventId = eventId < 0 ? nil : eventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_color_picker")
+public func bonsai_native_swiftui_set_color_picker(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ selectedPointer: UnsafePointer<CChar>?,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.text = titlePointer.map(String.init(cString:)) ?? ""
+  node.selectedColorText = selectedPointer.map(String.init(cString:)) ?? "#007AFF"
+  node.changeEventId = eventId < 0 ? nil : eventId
+}
+
+@_cdecl("bonsai_native_swiftui_clear_menu")
+public func bonsai_native_swiftui_clear_menu(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ systemImagePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.text = titlePointer.map(String.init(cString:)) ?? ""
+  node.systemImage = systemImagePointer.map(String.init(cString:))
+  node.menuActions = []
+}
+
+@_cdecl("bonsai_native_swiftui_append_menu_action")
+public func bonsai_native_swiftui_append_menu_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ idPointer: UnsafePointer<CChar>?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ systemImagePointer: UnsafePointer<CChar>?,
+  _ style: Int32,
+  _ isEnabled: Bool,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer), let idPointer, let titlePointer else { return }
+  node.menuActions.append(
+    BonsaiNativeMenuAction(
+      id: String(cString: idPointer),
+      title: String(cString: titlePointer),
+      systemImage: systemImagePointer.map(String.init(cString:)),
+      style: style,
+      isEnabled: isEnabled,
+      eventId: eventId < 0 ? nil : eventId
+    )
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_set_disclosure_group")
+public func bonsai_native_swiftui_set_disclosure_group(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ isExpanded: Bool,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.text = titlePointer.map(String.init(cString:)) ?? ""
+  node.isDisclosureExpanded = isExpanded
+  node.changeEventId = eventId < 0 ? nil : eventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_navigation_path_stack")
+public func bonsai_native_swiftui_set_navigation_path_stack(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ pathPointer: UnsafeMutablePointer<UnsafePointer<CChar>?>?,
+  _ pathCount: Int32,
+  _ eventId: Int32,
+  _ destinationsPointer: UnsafeMutablePointer<UnsafePointer<CChar>?>?,
+  _ destinationsCount: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.navigationPath = (0..<Int(pathCount)).compactMap { index in
+    guard let value = pathPointer?[index] else { return nil }
+    return String(cString: value)
+  }
+  node.navigationPathEventId = eventId < 0 ? nil : eventId
+  node.navigationDestinationIds = (0..<Int(destinationsCount)).compactMap { index in
+    guard let value = destinationsPointer?[index] else { return nil }
+    return String(cString: value)
+  }
+}
+
 @_cdecl("bonsai_native_swiftui_clear_list_row_actions")
 public func bonsai_native_swiftui_clear_list_row_actions(_ pointer: UnsafeMutableRawPointer?) {
   guard let node = nativeNode(from: pointer) else { return }
@@ -681,7 +3005,38 @@ public func bonsai_native_swiftui_append_list_row_action(
       title: String(cString: titlePointer),
       systemImage: systemImagePointer.map(String.init(cString:)),
       style: style,
-      eventId: eventId < 0 ? nil : eventId
+      eventId: eventId < 0 ? nil : eventId,
+      exportFilename: nil,
+      exportContentType: nil,
+      exportContent: nil
+    )
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_clear_list_row_menu_actions")
+public func bonsai_native_swiftui_clear_list_row_menu_actions(_ pointer: UnsafeMutableRawPointer?) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.rowMenuActions = []
+}
+
+@_cdecl("bonsai_native_swiftui_append_list_row_menu_action")
+public func bonsai_native_swiftui_append_list_row_menu_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ systemImagePointer: UnsafePointer<CChar>?,
+  _ style: Int32,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer), let titlePointer else { return }
+  node.rowMenuActions.append(
+    BonsaiNativeRowAction(
+      title: String(cString: titlePointer),
+      systemImage: systemImagePointer.map(String.init(cString:)),
+      style: style,
+      eventId: eventId < 0 ? nil : eventId,
+      exportFilename: nil,
+      exportContentType: nil,
+      exportContent: nil
     )
   )
 }
@@ -709,6 +3064,219 @@ public func bonsai_native_swiftui_set_sheet(
   node.sheetContent = nativeNode(from: contentPointer)
   node.isSheetPresented = isPresented
   node.dismissEventId = dismissEventId < 0 ? nil : dismissEventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_sheet_detents")
+public func bonsai_native_swiftui_set_sheet_detents(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ kindsPointer: UnsafeMutablePointer<Int32>?,
+  _ valuesPointer: UnsafeMutablePointer<Double>?,
+  _ count: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  guard count > 0, let kindsPointer, let valuesPointer else {
+    node.sheetDetents = []
+    return
+  }
+  node.sheetDetents = (0..<Int(count)).map { index in
+    BonsaiNativePresentationDetent(
+      kind: kindsPointer[index],
+      value: valuesPointer[index]
+    )
+  }
+}
+
+@_cdecl("bonsai_native_swiftui_set_safe_area_inset_bottom")
+public func bonsai_native_swiftui_set_safe_area_inset_bottom(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ contentPointer: UnsafeMutableRawPointer?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.bottomSafeAreaInsetContent = nativeNode(from: contentPointer)
+}
+
+@_cdecl("bonsai_native_swiftui_set_popover")
+public func bonsai_native_swiftui_set_popover(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ contentPointer: UnsafeMutableRawPointer?,
+  _ isPresented: Bool,
+  _ dismissEventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.popoverContent = nativeNode(from: contentPointer)
+  node.isPopoverPresented = isPresented
+  node.popoverDismissEventId = dismissEventId < 0 ? nil : dismissEventId
+}
+
+@_cdecl("bonsai_native_swiftui_set_alert")
+public func bonsai_native_swiftui_set_alert(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ isPresented: Bool,
+  _ dismissEventId: Int32,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ messagePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.isAlertPresented = isPresented
+  node.alertDismissEventId = dismissEventId < 0 ? nil : dismissEventId
+  node.alertTitle = titlePointer.map(String.init(cString:)) ?? ""
+  node.alertMessage = messagePointer.map(String.init(cString:))
+}
+
+@_cdecl("bonsai_native_swiftui_set_alert_text_field")
+public func bonsai_native_swiftui_set_alert_text_field(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ textPointer: UnsafePointer<CChar>?,
+  _ placeholderPointer: UnsafePointer<CChar>?,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.alertText = textPointer.map(String.init(cString:))
+  node.alertPlaceholder = placeholderPointer.map(String.init(cString:))
+  node.alertTextEventId = eventId < 0 ? nil : eventId
+}
+
+@_cdecl("bonsai_native_swiftui_clear_alert_actions")
+public func bonsai_native_swiftui_clear_alert_actions(_ pointer: UnsafeMutableRawPointer?) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.alertActions = []
+}
+
+@_cdecl("bonsai_native_swiftui_append_alert_action")
+public func bonsai_native_swiftui_append_alert_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ idPointer: UnsafePointer<CChar>?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ role: Int32,
+  _ isEnabled: Bool,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer),
+        let idPointer,
+        let titlePointer else { return }
+  node.alertActions.append(
+    BonsaiNativeAlertAction(
+      id: String(cString: idPointer),
+      title: String(cString: titlePointer),
+      role: role,
+      isEnabled: isEnabled,
+      eventId: eventId < 0 ? nil : eventId
+    )
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_set_confirmation_dialog")
+public func bonsai_native_swiftui_set_confirmation_dialog(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ isPresented: Bool,
+  _ dismissEventId: Int32,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ messagePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.isConfirmationDialogPresented = isPresented
+  node.confirmationDialogDismissEventId = dismissEventId < 0 ? nil : dismissEventId
+  node.confirmationDialogTitle = titlePointer.map(String.init(cString:)) ?? ""
+  node.confirmationDialogMessage = messagePointer.map(String.init(cString:))
+}
+
+@_cdecl("bonsai_native_swiftui_clear_confirmation_dialog_actions")
+public func bonsai_native_swiftui_clear_confirmation_dialog_actions(
+  _ pointer: UnsafeMutableRawPointer?
+) {
+  nativeNode(from: pointer)?.confirmationDialogActions = []
+}
+
+@_cdecl("bonsai_native_swiftui_append_confirmation_dialog_action")
+public func bonsai_native_swiftui_append_confirmation_dialog_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ idPointer: UnsafePointer<CChar>?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ role: Int32,
+  _ isEnabled: Bool,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer), let idPointer, let titlePointer else { return }
+  node.confirmationDialogActions.append(
+    BonsaiNativeAlertAction(
+      id: String(cString: idPointer),
+      title: String(cString: titlePointer),
+      role: role,
+      isEnabled: isEnabled,
+      eventId: eventId < 0 ? nil : eventId
+    )
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_set_navigation_title")
+public func bonsai_native_swiftui_set_navigation_title(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.navigationTitle = titlePointer.map(String.init(cString:))
+}
+
+@_cdecl("bonsai_native_swiftui_clear_toolbar")
+public func bonsai_native_swiftui_clear_toolbar(_ pointer: UnsafeMutableRawPointer?) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.toolbarItems = []
+}
+
+@_cdecl("bonsai_native_swiftui_append_toolbar_item")
+public func bonsai_native_swiftui_append_toolbar_item(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ idPointer: UnsafePointer<CChar>?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ systemImagePointer: UnsafePointer<CChar>?,
+  _ isTitleVisible: Bool,
+  _ isEnabled: Bool,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer),
+        let idPointer,
+        let titlePointer else { return }
+  node.toolbarItems.append(
+    BonsaiNativeToolbarItem(
+      id: String(cString: idPointer),
+      title: String(cString: titlePointer),
+      systemImage: systemImagePointer.map(String.init(cString:)),
+      isTitleVisible: isTitleVisible,
+      eventId: eventId < 0 ? nil : eventId,
+      isEnabled: isEnabled,
+      menuActions: []
+    )
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_append_toolbar_menu_action")
+public func bonsai_native_swiftui_append_toolbar_menu_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ itemIdPointer: UnsafePointer<CChar>?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ systemImagePointer: UnsafePointer<CChar>?,
+  _ style: Int32,
+  _ eventId: Int32,
+  _ exportFilenamePointer: UnsafePointer<CChar>?,
+  _ exportContentTypePointer: UnsafePointer<CChar>?,
+  _ exportContentPointer: UnsafePointer<CChar>?
+) {
+  guard let node = nativeNode(from: pointer),
+        let itemIdPointer,
+        let titlePointer else { return }
+  let itemId = String(cString: itemIdPointer)
+  guard let index = node.toolbarItems.firstIndex(where: { $0.id == itemId }) else { return }
+  node.toolbarItems[index].menuActions.append(
+    BonsaiNativeRowAction(
+      title: String(cString: titlePointer),
+      systemImage: systemImagePointer.map(String.init(cString:)),
+      style: style,
+      eventId: eventId < 0 ? nil : eventId,
+      exportFilename: exportFilenamePointer.map(String.init(cString:)),
+      exportContentType: exportContentTypePointer.map(String.init(cString:)),
+      exportContent: exportContentPointer.map(String.init(cString:))
+    )
+  )
 }
 
 @_cdecl("bonsai_native_swiftui_clear_tabs")
@@ -739,6 +3307,115 @@ public func bonsai_native_swiftui_append_tab(
       systemImage: systemImagePointer.map(String.init(cString:)),
       role: role
     )
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_clear_sidebar_shell")
+public func bonsai_native_swiftui_clear_sidebar_shell(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ compactTopBarVisible: Bool,
+  _ bottomSearchPlaceholderPointer: UnsafePointer<CChar>?,
+  _ bottomSearchTextPointer: UnsafePointer<CChar>?,
+  _ bottomSearchEventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  node.sidebarTitle = titlePointer.map(String.init(cString:))
+  node.sidebarCompactTopBarVisible = compactTopBarVisible
+  node.sidebarHeaderAction = nil
+  node.sidebarActions = []
+  node.sidebarBottomSearchPlaceholder = bottomSearchPlaceholderPointer.map(String.init(cString:))
+  node.sidebarBottomSearchText = bottomSearchTextPointer.map(String.init(cString:)) ?? ""
+  node.sidebarBottomSearchEventId = bottomSearchEventId >= 0 ? bottomSearchEventId : nil
+  node.sidebarBottomAction = nil
+}
+
+@_cdecl("bonsai_native_swiftui_set_sidebar_header_action")
+public func bonsai_native_swiftui_set_sidebar_header_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ headerActionIdPointer: UnsafePointer<CChar>?,
+  _ headerActionTitlePointer: UnsafePointer<CChar>?,
+  _ headerActionSystemImagePointer: UnsafePointer<CChar>?,
+  _ headerActionEventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  if let headerActionIdPointer, let headerActionTitlePointer {
+    node.sidebarHeaderAction = BonsaiNativeSidebarAction(
+      id: String(cString: headerActionIdPointer),
+      title: String(cString: headerActionTitlePointer),
+      systemImage: headerActionSystemImagePointer.map(String.init(cString:)),
+      eventId: headerActionEventId < 0 ? nil : headerActionEventId,
+      menuActions: []
+    )
+  } else {
+    node.sidebarHeaderAction = nil
+  }
+}
+
+@_cdecl("bonsai_native_swiftui_append_sidebar_action")
+public func bonsai_native_swiftui_append_sidebar_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ idPointer: UnsafePointer<CChar>?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ systemImagePointer: UnsafePointer<CChar>?,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer), let idPointer, let titlePointer else { return }
+  node.sidebarActions.append(
+    BonsaiNativeSidebarAction(
+      id: String(cString: idPointer),
+      title: String(cString: titlePointer),
+      systemImage: systemImagePointer.map(String.init(cString:)),
+      eventId: eventId < 0 ? nil : eventId,
+      menuActions: []
+    )
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_append_sidebar_action_menu_action")
+public func bonsai_native_swiftui_append_sidebar_action_menu_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ systemImagePointer: UnsafePointer<CChar>?,
+  _ style: Int32,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer),
+        let titlePointer,
+        let lastIndex = node.sidebarActions.indices.last
+  else { return }
+  node.sidebarActions[lastIndex].menuActions.append(
+    BonsaiNativeRowAction(
+      title: String(cString: titlePointer),
+      systemImage: systemImagePointer.map(String.init(cString:)),
+      style: style,
+      eventId: eventId < 0 ? nil : eventId,
+      exportFilename: nil,
+      exportContentType: nil,
+      exportContent: nil
+    )
+  )
+}
+
+@_cdecl("bonsai_native_swiftui_set_sidebar_bottom_action")
+public func bonsai_native_swiftui_set_sidebar_bottom_action(
+  _ pointer: UnsafeMutableRawPointer?,
+  _ idPointer: UnsafePointer<CChar>?,
+  _ titlePointer: UnsafePointer<CChar>?,
+  _ systemImagePointer: UnsafePointer<CChar>?,
+  _ eventId: Int32
+) {
+  guard let node = nativeNode(from: pointer) else { return }
+  guard let idPointer, let titlePointer else {
+    node.sidebarBottomAction = nil
+    return
+  }
+  node.sidebarBottomAction = BonsaiNativeSidebarAction(
+    id: String(cString: idPointer),
+    title: String(cString: titlePointer),
+    systemImage: systemImagePointer.map(String.init(cString:)),
+    eventId: eventId < 0 ? nil : eventId,
+    menuActions: []
   )
 }
 

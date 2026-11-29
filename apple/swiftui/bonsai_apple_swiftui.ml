@@ -19,9 +19,35 @@ external run_application
   -> unit
   = "bonsai_apple_swiftui_run_application"
 
+external run_on_main : (unit -> unit) -> unit = "bonsai_apple_swiftui_run_on_main"
+
 external create_node : int -> native = "bonsai_apple_swiftui_create_node"
 external release_node : native -> unit = "bonsai_apple_swiftui_release_node"
 external set_native_text : native -> string -> unit = "bonsai_apple_swiftui_set_text"
+
+external set_native_system_image
+  :  native
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_set_system_image"
+
+external set_native_button_subtitle
+  :  native
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_set_button_subtitle"
+
+external set_native_title_visible
+  :  native
+  -> bool
+  -> unit
+  = "bonsai_apple_swiftui_set_title_visible"
+
+external set_native_image_source
+  :  native
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_image_source"
 
 external set_native_text_attributes
   :  native
@@ -31,11 +57,48 @@ external set_native_text_attributes
   -> unit
   = "bonsai_apple_swiftui_set_text_attributes"
 
+external set_native_enabled
+  :  native
+  -> bool
+  -> unit
+  = "bonsai_apple_swiftui_set_enabled"
+
 external set_native_placeholder
   :  native
   -> string option
   -> unit
   = "bonsai_apple_swiftui_set_placeholder"
+
+external set_native_text_field_style
+  :  native
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_text_field_style"
+
+external set_native_text_field_secure
+  :  native
+  -> bool
+  -> unit
+  = "bonsai_apple_swiftui_set_text_field_secure"
+
+external set_native_toggle
+  :  native
+  -> bool
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_toggle"
+
+external set_native_progress
+  :  native
+  -> float
+  -> unit
+  = "bonsai_apple_swiftui_set_progress"
+
+external set_native_regular_material_panel
+  :  native
+  -> float
+  -> unit
+  = "bonsai_apple_swiftui_set_regular_material_panel"
 
 external set_native_spacing
   :  native
@@ -49,11 +112,33 @@ external set_native_children
   -> unit
   = "bonsai_apple_swiftui_set_children"
 
+external set_native_list_behavior
+  :  native
+  -> int
+  -> int
+  -> int
+  -> bool
+  -> unit
+  = "bonsai_apple_swiftui_set_list_behavior"
+
 external set_native_on_click
   :  native
   -> int
   -> unit
   = "bonsai_apple_swiftui_set_on_click"
+
+external set_native_navigation_link_callbacks
+  :  native
+  -> int
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_navigation_link_callbacks"
+
+external set_native_tap_action
+  :  native
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_tap_action"
 
 external set_native_on_change
   :  native
@@ -73,11 +158,35 @@ external set_native_list_row_trailing_text
   -> unit
   = "bonsai_apple_swiftui_set_list_row_trailing_text"
 
+external set_native_list_row_content_style
+  :  native
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_list_row_content_style"
+
+external set_native_list_row_accessory
+  :  native
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_list_row_accessory"
+
 external set_native_list_row_title_strikethrough
   :  native
   -> bool
   -> unit
   = "bonsai_apple_swiftui_set_list_row_title_strikethrough"
+
+external set_native_list_row_leading_system_image
+  :  native
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_set_list_row_leading_system_image"
+
+external set_native_list_row_preview_image_path
+  :  native
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_set_list_row_preview_image_path"
 
 external set_native_list_row_leading
   :  native
@@ -99,6 +208,126 @@ external set_native_list_row_leading_event
   -> unit
   = "bonsai_apple_swiftui_set_list_row_leading_event"
 
+external set_native_section
+  :  native
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_set_section"
+
+external clear_native_picker
+  :  native
+  -> string
+  -> string
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_clear_picker"
+
+external append_native_picker_option
+  :  native
+  -> string
+  -> string
+  -> unit
+  = "bonsai_apple_swiftui_append_picker_option"
+
+external set_native_file_exporter
+  :  native
+  -> string
+  -> string
+  -> string
+  -> unit
+  = "bonsai_apple_swiftui_set_file_exporter"
+
+external set_native_share_link
+  :  native
+  -> string
+  -> unit
+  = "bonsai_apple_swiftui_set_share_link"
+
+external set_native_file_importer
+  :  native
+  -> string array
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_file_importer"
+
+external set_native_slider
+  :  native
+  -> string
+  -> float
+  -> float
+  -> float
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_slider_bytecode" "bonsai_apple_swiftui_set_slider"
+
+external set_native_stepper
+  :  native
+  -> string
+  -> int
+  -> int
+  -> int
+  -> int
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_stepper_bytecode" "bonsai_apple_swiftui_set_stepper"
+
+external set_native_date_picker
+  :  native
+  -> string
+  -> string
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_date_picker"
+
+external set_native_color_picker
+  :  native
+  -> string
+  -> string
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_color_picker"
+
+external clear_native_menu
+  :  native
+  -> string
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_clear_menu"
+
+external append_native_menu_action
+  :  native
+  -> string
+  -> string
+  -> string option
+  -> int
+  -> bool
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_append_menu_action_bytecode"
+    "bonsai_apple_swiftui_append_menu_action"
+
+external set_native_disclosure_group
+  :  native
+  -> string
+  -> bool
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_disclosure_group"
+
+external set_native_navigation_path_stack
+  :  native
+  -> string array
+  -> int
+  -> string array
+  -> unit
+  = "bonsai_apple_swiftui_set_navigation_path_stack"
+
+external set_native_image_payload_mode
+  :  native
+  -> bool
+  -> unit
+  = "bonsai_apple_swiftui_set_image_payload_mode"
+
 external clear_native_list_row_actions
   :  native
   -> unit
@@ -112,6 +341,20 @@ external append_native_list_row_action
   -> int
   -> unit
   = "bonsai_apple_swiftui_append_list_row_action"
+
+external clear_native_list_row_menu_actions
+  :  native
+  -> unit
+  = "bonsai_apple_swiftui_clear_list_row_menu_actions"
+
+external append_native_list_row_menu_action
+  :  native
+  -> string
+  -> string option
+  -> int
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_append_list_row_menu_action"
 
 external set_native_searchable
   :  native
@@ -132,6 +375,122 @@ external set_native_sheet
   -> int
   -> unit
   = "bonsai_apple_swiftui_set_sheet"
+
+external set_native_sheet_detents
+  :  native
+  -> int array
+  -> float array
+  -> unit
+  = "bonsai_apple_swiftui_set_sheet_detents"
+
+external set_native_safe_area_inset_bottom
+  :  native
+  -> native option
+  -> unit
+  = "bonsai_apple_swiftui_set_safe_area_inset_bottom"
+
+external set_native_popover
+  :  native
+  -> native option
+  -> bool
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_popover"
+
+external set_native_alert
+  :  native
+  -> bool
+  -> int
+  -> string option
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_set_alert"
+
+external set_native_alert_text_field
+  :  native
+  -> string option
+  -> string option
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_alert_text_field"
+
+external clear_native_alert_actions
+  :  native
+  -> unit
+  = "bonsai_apple_swiftui_clear_alert_actions"
+
+external append_native_alert_action
+  :  native
+  -> string
+  -> string
+  -> int
+  -> bool
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_append_alert_action_bytecode"
+    "bonsai_apple_swiftui_append_alert_action"
+
+external set_native_confirmation_dialog
+  :  native
+  -> bool
+  -> int
+  -> string option
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_set_confirmation_dialog"
+
+external clear_native_confirmation_dialog_actions
+  :  native
+  -> unit
+  = "bonsai_apple_swiftui_clear_confirmation_dialog_actions"
+
+external append_native_confirmation_dialog_action
+  :  native
+  -> string
+  -> string
+  -> int
+  -> bool
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_append_confirmation_dialog_action_bytecode"
+    "bonsai_apple_swiftui_append_confirmation_dialog_action"
+
+external set_native_navigation_title
+  :  native
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_set_navigation_title"
+
+external clear_native_toolbar
+  :  native
+  -> unit
+  = "bonsai_apple_swiftui_clear_toolbar"
+
+external append_native_toolbar_item
+  :  native
+  -> string
+  -> string
+  -> string option
+  -> bool
+  -> bool
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_append_toolbar_item_bytecode"
+    "bonsai_apple_swiftui_append_toolbar_item"
+
+external append_native_toolbar_menu_action
+  :  native
+  -> string
+  -> string
+  -> string option
+  -> int
+  -> int
+  -> string option
+  -> string option
+  -> string option
+  -> unit
+  = "bonsai_apple_swiftui_append_toolbar_menu_action_bytecode"
+    "bonsai_apple_swiftui_append_toolbar_menu_action"
 
 external set_native_padding
   :  native
@@ -165,6 +524,52 @@ external append_native_tab
   -> unit
   = "bonsai_apple_swiftui_append_tab"
 
+external clear_native_sidebar_shell
+  :  native
+  -> string option
+  -> bool
+  -> string option
+  -> string
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_clear_sidebar_shell_bytecode" "bonsai_apple_swiftui_clear_sidebar_shell"
+
+external set_native_sidebar_header_action
+  :  native
+  -> string option
+  -> string option
+  -> string option
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_sidebar_header_action"
+
+external append_native_sidebar_action
+  :  native
+  -> string
+  -> string
+  -> string option
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_append_sidebar_action"
+
+external append_native_sidebar_action_menu_action
+  :  native
+  -> string
+  -> string option
+  -> int
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_append_sidebar_action_menu_action"
+
+external set_native_sidebar_bottom_action
+  :  native
+  -> string option
+  -> string option
+  -> string option
+  -> int
+  -> unit
+  = "bonsai_apple_swiftui_set_sidebar_bottom_action"
+
 external make_native_controller
   :  native
   -> controller
@@ -179,6 +584,38 @@ external update_native_controller
 external release_controller : controller -> unit = "bonsai_apple_swiftui_release_controller"
 external make_native_window : native -> window = "bonsai_apple_swiftui_make_window"
 external release_window : window -> unit = "bonsai_apple_swiftui_release_window"
+
+external http_send_json_native
+  :  string
+  -> string
+  -> string option
+  -> string
+  -> float
+  -> (bool -> string -> unit)
+  -> unit
+  = "bonsai_apple_swiftui_http_send_json_bytecode" "bonsai_apple_swiftui_http_send_json"
+
+module Http = struct
+  type request =
+    { method_ : string
+    ; url : string
+    ; authorization : string option
+    ; body : string
+    ; timeout_seconds : float
+    }
+
+  let send_json request =
+    Bonsai.Effect.Expert.of_fun ~f:(fun ~callback ~on_exn:_ ->
+      http_send_json_native
+        request.method_
+        request.url
+        request.authorization
+        request.body
+        request.timeout_seconds
+        (fun success response ->
+          callback (if success then Ok response else Error response)))
+  ;;
+end
 
 let no_event = -1
 
@@ -215,26 +652,63 @@ let node_kind_id = function
   | Apple.Label -> 0
   | Apple.Button -> 1
   | Apple.Text_field -> 2
-  | Apple.Stack Apple.Vertical -> 3
-  | Apple.Stack Apple.Horizontal -> 4
-  | Apple.Scroll_view -> 5
-  | Apple.List -> 6
-  | Apple.Navigation_stack -> 7
-  | Apple.Tab_view -> 8
-  | Apple.Image -> 9
-  | Apple.List_row -> 10
-  | Apple.Custom_view _ -> 11
+  | Apple.Text_editor -> 3
+  | Apple.Toggle -> 22
+  | Apple.Stack Apple.Vertical -> 4
+  | Apple.Stack Apple.Horizontal -> 5
+  | Apple.Z_stack -> 26
+  | Apple.Spacer -> 27
+  | Apple.Divider -> 28
+  | Apple.Form -> 29
+  | Apple.Scroll_view -> 6
+  | Apple.List -> 7
+  | Apple.Navigation_stack -> 8
+  | Apple.Navigation_path_stack -> 30
+  | Apple.Navigation_link -> 24
+  | Apple.Navigation_split -> 20
+  | Apple.Adaptive_layout -> 21
+  | Apple.Tab_view -> 9
+  | Apple.Sidebar_split -> 16
+  | Apple.Image -> 10
+  | Apple.List_row -> 11
+  | Apple.Section -> 12
+  | Apple.Picker -> 13
+  | Apple.Slider -> 31
+  | Apple.Stepper -> 32
+  | Apple.Date_picker -> 33
+  | Apple.Color_picker -> 34
+  | Apple.Menu -> 35
+  | Apple.Disclosure_group -> 36
+  | Apple.Custom_view _ -> 14
+  | Apple.Photo_picker -> 15
+  | Apple.Share_link -> 23
+  | Apple.File_exporter -> 17
+  | Apple.File_importer -> 18
+  | Apple.Camera_capture -> 19
+  | Apple.Progress_view -> 25
 ;;
 
 module Backend = struct
   type view =
     { native : native
     ; mutable click_event_id : int option
+    ; mutable navigation_activate_event_id : int option
+    ; mutable navigation_deactivate_event_id : int option
+    ; mutable tap_event_id : int option
     ; mutable change_event_id : int option
     ; mutable search_event_id : int option
     ; mutable tab_select_event_id : int option
     ; mutable sheet_dismiss_event_id : int option
+    ; mutable popover_dismiss_event_id : int option
+    ; mutable alert_event_ids : int list
+    ; mutable confirmation_dialog_event_ids : int list
+    ; mutable toolbar_event_ids : int list
+    ; mutable picker_select_event_id : int option
+    ; mutable list_event_ids : int list
+    ; mutable menu_event_ids : int list
     ; mutable row_event_ids : int list
+    ; mutable sidebar_event_ids : int list
+    ; mutable sidebar_search_event_id : int option
     ; mutable controller : controller option
     }
 
@@ -244,29 +718,64 @@ module Backend = struct
      | Apple.Custom_view kind -> set_native_text native kind
      | _ -> ());
     { native
-    ; click_event_id = None
+      ; click_event_id = None
+      ; navigation_activate_event_id = None
+      ; navigation_deactivate_event_id = None
+      ; tap_event_id = None
     ; change_event_id = None
     ; search_event_id = None
     ; tab_select_event_id = None
     ; sheet_dismiss_event_id = None
+    ; popover_dismiss_event_id = None
+    ; alert_event_ids = []
+    ; confirmation_dialog_event_ids = []
+    ; toolbar_event_ids = []
+    ; picker_select_event_id = None
+    ; list_event_ids = []
+    ; menu_event_ids = []
     ; row_event_ids = []
+    ; sidebar_event_ids = []
+    ; sidebar_search_event_id = None
     ; controller = None
     }
   ;;
 
   let destroy view =
     clear_handler view.click_event_id;
+    clear_handler view.tap_event_id;
     clear_handler view.change_event_id;
     clear_handler view.search_event_id;
     clear_handler view.tab_select_event_id;
     clear_handler view.sheet_dismiss_event_id;
+    clear_handler view.popover_dismiss_event_id;
+    List.iter view.alert_event_ids ~f:(Hashtbl.remove event_handlers);
+    List.iter view.confirmation_dialog_event_ids ~f:(Hashtbl.remove event_handlers);
+    List.iter view.toolbar_event_ids ~f:(fun event_id -> clear_handler (Some event_id));
+    clear_handler view.picker_select_event_id;
+    List.iter view.list_event_ids ~f:(Hashtbl.remove event_handlers);
+    List.iter view.menu_event_ids ~f:(Hashtbl.remove event_handlers);
+    clear_handler view.sidebar_search_event_id;
     List.iter view.row_event_ids ~f:(Hashtbl.remove event_handlers);
+    List.iter view.sidebar_event_ids ~f:(Hashtbl.remove event_handlers);
     Option.iter view.controller ~f:release_controller;
     view.controller <- None;
     release_node view.native
   ;;
 
   let set_text view text = set_native_text view.native text
+  let set_system_image view system_image = set_native_system_image view.native system_image
+  let set_button_subtitle view subtitle = set_native_button_subtitle view.native subtitle
+  let set_title_visible view is_visible = set_native_title_visible view.native is_visible
+  let set_enabled view is_enabled = set_native_enabled view.native is_enabled
+
+  let image_source_id = function
+    | Apple.System_image -> 0
+    | Apple.File_image -> 1
+  ;;
+
+  let set_image_source view source =
+    set_native_image_source view.native (image_source_id source)
+  ;;
 
   let text_style_id = function
     | Apple.Large_title -> 0
@@ -303,13 +812,81 @@ module Backend = struct
   ;;
 
   let set_placeholder view placeholder = set_native_placeholder view.native placeholder
+
+  let text_field_style_id = function
+    | Apple.Rounded_border -> 0
+    | Apple.Pill -> 1
+  ;;
+
+  let set_text_field_style view style =
+    set_native_text_field_style view.native (text_field_style_id style)
+  ;;
+
+  let set_text_field_secure view is_secure =
+    set_native_text_field_secure view.native is_secure
+  ;;
+
+  let set_toggle view ~is_on ~on_change =
+    let event_id =
+      install_handler
+        view.change_event_id
+        (Change (fun value -> on_change (Bool.of_string value)))
+    in
+    view.change_event_id <- Some event_id;
+    set_native_toggle view.native is_on event_id
+  ;;
+
+  let set_progress view ~value = set_native_progress view.native value
+
   let set_spacing view spacing = set_native_spacing view.native spacing
 
   let set_children view ~keyed:_ children =
     set_native_children view.native (Array.of_list (List.map children ~f:(fun child -> child.native)))
   ;;
 
-  let set_tabs view ~selected ~on_select tabs =
+  let set_list_behavior view ~on_refresh ~on_delete ~on_move ~edit_mode =
+    List.iter view.list_event_ids ~f:(Hashtbl.remove event_handlers);
+    view.list_event_ids <- [];
+    let install_click = function
+      | None -> no_event
+      | Some f ->
+        let event_id = install_handler None (Click f) in
+        view.list_event_ids <- event_id :: view.list_event_ids;
+        event_id
+    in
+    let install_change = function
+      | None -> no_event
+      | Some f ->
+        let event_id = install_handler None (Change f) in
+        view.list_event_ids <- event_id :: view.list_event_ids;
+        event_id
+    in
+    let refresh_event_id = install_click on_refresh in
+    let delete_event_id =
+      install_change
+        (Option.map on_delete ~f:(fun on_delete ->
+           fun payload -> on_delete (Int.of_string payload)))
+    in
+    let move_event_id =
+      install_change
+        (Option.map on_move ~f:(fun on_move ->
+           fun payload ->
+             match String.lsplit2 payload ~on:':' with
+             | Some (from_index, to_index) ->
+               on_move
+                 ~from_index:(Int.of_string from_index)
+                 ~to_index:(Int.of_string to_index)
+             | None -> ()))
+    in
+    set_native_list_behavior
+      view.native
+      refresh_event_id
+      delete_event_id
+      move_event_id
+      edit_mode
+  ;;
+
+  let set_tabs view ~selected ~on_select (tabs : Apple.rendered_tab list) =
     let event_id =
       match on_select with
       | None ->
@@ -335,6 +912,281 @@ module Backend = struct
          | Some Apple.Search -> 1))
   ;;
 
+  let set_sidebar_shell
+    view
+    ~title
+    ~compact_top_bar_visible
+    ~(header_action : Apple.rendered_sidebar_action option)
+    ~(actions : Apple.rendered_sidebar_action list)
+    ~bottom_search_placeholder
+    ~bottom_search_text
+    ~bottom_search_on_change
+    ~(bottom_action : Apple.rendered_sidebar_action option)
+    =
+    List.iter view.sidebar_event_ids ~f:(Hashtbl.remove event_handlers);
+    view.sidebar_event_ids <- [];
+    let install_sidebar_action (action : Apple.rendered_sidebar_action) =
+      let event_id = install_handler None (Click action.on_click) in
+      view.sidebar_event_ids <- event_id :: view.sidebar_event_ids;
+      event_id
+    in
+    let bottom_search_event_id =
+      match bottom_search_on_change with
+      | None ->
+        clear_handler view.sidebar_search_event_id;
+        view.sidebar_search_event_id <- None;
+        no_event
+      | Some on_change ->
+        let event_id =
+          install_handler view.sidebar_search_event_id (Change (fun text -> on_change text))
+        in
+        view.sidebar_search_event_id <- Some event_id;
+        event_id
+    in
+    clear_native_sidebar_shell
+      view.native
+      title
+      compact_top_bar_visible
+      bottom_search_placeholder
+      bottom_search_text
+      bottom_search_event_id;
+    (match header_action with
+     | None -> set_native_sidebar_header_action view.native None None None no_event
+     | Some action ->
+       set_native_sidebar_header_action
+         view.native
+         (Some action.Apple.id)
+         (Some action.title)
+         action.system_image
+         (install_sidebar_action action));
+    List.iter actions ~f:(fun action ->
+      append_native_sidebar_action
+        view.native
+        action.Apple.id
+        action.title
+        action.system_image
+        (install_sidebar_action action);
+      List.iter action.menu_actions ~f:(fun menu_action ->
+        let event_id = install_handler None (Click menu_action.on_click) in
+        view.sidebar_event_ids <- event_id :: view.sidebar_event_ids;
+        let style_id =
+          match menu_action.style with
+          | Apple.Default -> 0
+          | Apple.Destructive -> 1
+        in
+        append_native_sidebar_action_menu_action
+          view.native
+          menu_action.title
+          menu_action.system_image
+          style_id
+          event_id));
+    match bottom_action with
+    | None -> set_native_sidebar_bottom_action view.native None None None no_event
+    | Some action ->
+      set_native_sidebar_bottom_action
+        view.native
+        (Some action.Apple.id)
+        (Some action.title)
+        action.system_image
+        (install_sidebar_action action)
+  ;;
+
+  let set_section view ~title = set_native_section view.native title
+
+  let set_picker
+    view
+    ~title
+    ~selected
+    ~on_select
+    (options : Apple.rendered_picker_option list)
+    =
+    let event_id =
+      match on_select with
+      | None ->
+        clear_handler view.picker_select_event_id;
+        view.picker_select_event_id <- None;
+        no_event
+      | Some on_select ->
+        let event_id =
+          install_handler view.picker_select_event_id (Change (fun id -> on_select id))
+        in
+        view.picker_select_event_id <- Some event_id;
+        event_id
+    in
+    clear_native_picker view.native title selected event_id;
+    List.iter options ~f:(fun option ->
+      append_native_picker_option view.native option.Apple.id option.title)
+  ;;
+
+  let set_slider view ~title ~value ~min ~max ~on_change =
+    let event_id =
+      match on_change with
+      | None ->
+        clear_handler view.change_event_id;
+        view.change_event_id <- None;
+        no_event
+      | Some on_change ->
+        let event_id =
+          install_handler view.change_event_id (Change (fun value ->
+            on_change (Float.of_string value)))
+        in
+        view.change_event_id <- Some event_id;
+        event_id
+    in
+    set_native_slider view.native title value min max event_id
+  ;;
+
+  let set_stepper view ~title ~value ~min ~max ~step ~on_change =
+    let event_id =
+      match on_change with
+      | None ->
+        clear_handler view.change_event_id;
+        view.change_event_id <- None;
+        no_event
+      | Some on_change ->
+        let event_id =
+          install_handler view.change_event_id (Change (fun value ->
+            on_change (Int.of_string value)))
+        in
+        view.change_event_id <- Some event_id;
+        event_id
+    in
+    set_native_stepper view.native title value min max step event_id
+  ;;
+
+  let set_date_picker view ~title ~selected ~on_select =
+    let event_id =
+      match on_select with
+      | None ->
+        clear_handler view.change_event_id;
+        view.change_event_id <- None;
+        no_event
+      | Some on_select ->
+        let event_id = install_handler view.change_event_id (Change on_select) in
+        view.change_event_id <- Some event_id;
+        event_id
+    in
+    set_native_date_picker view.native title selected event_id
+  ;;
+
+  let set_color_picker view ~title ~selected ~on_select =
+    let event_id =
+      match on_select with
+      | None ->
+        clear_handler view.change_event_id;
+        view.change_event_id <- None;
+        no_event
+      | Some on_select ->
+        let event_id = install_handler view.change_event_id (Change on_select) in
+        view.change_event_id <- Some event_id;
+        event_id
+    in
+    set_native_color_picker view.native title selected event_id
+  ;;
+
+  let style_id = function
+    | Apple.Default -> 0
+    | Apple.Destructive -> 1
+  ;;
+
+  let set_menu view ~title ~system_image ~(actions : Apple.menu_action list) ~schedule_event =
+    List.iter view.menu_event_ids ~f:(Hashtbl.remove event_handlers);
+    view.menu_event_ids <- [];
+    clear_native_menu view.native title system_image;
+    List.iter actions ~f:(fun action ->
+      let event_id =
+        install_handler None (Click (fun () -> schedule_event action.on_click))
+      in
+      view.menu_event_ids <- event_id :: view.menu_event_ids;
+      append_native_menu_action
+        view.native
+        action.id
+        action.title
+        action.system_image
+        (style_id action.style)
+        action.is_enabled
+        event_id)
+  ;;
+
+  let set_disclosure_group view ~title ~is_expanded ~on_change =
+    let event_id =
+      match on_change with
+      | None ->
+        clear_handler view.change_event_id;
+        view.change_event_id <- None;
+        no_event
+      | Some on_change ->
+        let event_id =
+          install_handler view.change_event_id (Change (fun value ->
+            on_change (Bool.of_string value)))
+        in
+        view.change_event_id <- Some event_id;
+        event_id
+    in
+    set_native_disclosure_group view.native title is_expanded event_id
+  ;;
+
+  let set_navigation_path_stack view ~path ~on_path_change ~destinations =
+    let event_id =
+      match on_path_change with
+      | None ->
+        clear_handler view.change_event_id;
+        view.change_event_id <- None;
+        no_event
+      | Some on_path_change ->
+        let event_id =
+          install_handler view.change_event_id (Change (fun payload ->
+            let path =
+              if String.is_empty payload then [] else String.split payload ~on:'\n'
+            in
+            on_path_change path))
+        in
+        view.change_event_id <- Some event_id;
+        event_id
+    in
+    set_native_navigation_path_stack
+      view.native
+      (Array.of_list path)
+      event_id
+      (Array.of_list destinations)
+  ;;
+
+  let set_file_exporter view (export : Apple.file_export) =
+    set_native_file_exporter
+      view.native
+      export.filename
+      export.content_type
+      export.content
+  ;;
+
+  let set_share_link view (share_link : Apple.share_link) =
+    set_native_share_link view.native share_link.url
+  ;;
+
+  let set_file_importer view ~allowed_content_types ~on_select =
+    let event_id =
+      match on_select with
+      | None ->
+        clear_handler view.change_event_id;
+        view.change_event_id <- None;
+        no_event
+      | Some on_select ->
+        let event_id =
+          install_handler view.change_event_id (Change (fun content -> on_select content))
+        in
+        view.change_event_id <- Some event_id;
+        event_id
+    in
+    set_native_file_importer
+      view.native
+      (Array.of_list allowed_content_types)
+      event_id
+  ;;
+
+  let set_image_payload_mode view wants_payload =
+    set_native_image_payload_mode view.native wants_payload
+  ;;
+
   let set_on_click view handler =
     match handler with
     | None ->
@@ -345,6 +1197,42 @@ module Backend = struct
       let event_id = install_handler view.click_event_id (Click handler) in
       view.click_event_id <- Some event_id;
       set_native_on_click view.native event_id
+  ;;
+
+  let set_navigation_link_callbacks view ~on_activate ~on_deactivate =
+    let install existing handler =
+      match handler with
+      | None ->
+        clear_handler existing;
+        None, no_event
+      | Some handler ->
+        let event_id = install_handler existing (Click handler) in
+        Some event_id, event_id
+    in
+    let activate_event_id, native_activate_event_id =
+      install view.navigation_activate_event_id on_activate
+    in
+    let deactivate_event_id, native_deactivate_event_id =
+      install view.navigation_deactivate_event_id on_deactivate
+    in
+    view.navigation_activate_event_id <- activate_event_id;
+    view.navigation_deactivate_event_id <- deactivate_event_id;
+    set_native_navigation_link_callbacks
+      view.native
+      native_activate_event_id
+      native_deactivate_event_id
+  ;;
+
+  let set_tap_action view handler =
+    match handler with
+    | None ->
+      clear_handler view.tap_event_id;
+      view.tap_event_id <- None;
+      set_native_tap_action view.native no_event
+    | Some handler ->
+      let event_id = install_handler view.tap_event_id (Click handler) in
+      view.tap_event_id <- Some event_id;
+      set_native_tap_action view.native event_id
   ;;
 
   let set_on_change view handler =
@@ -359,9 +1247,15 @@ module Backend = struct
       set_native_on_change view.native event_id
   ;;
 
-  let style_id = function
-    | Apple.Default -> 0
-    | Apple.Destructive -> 1
+  let list_row_content_style_id = function
+    | Apple.Standard -> 0
+    | Apple.Deck_preview -> 1
+    | Apple.Card_preview -> 2
+  ;;
+
+  let list_row_accessory_id = function
+    | Apple.No_accessory -> 0
+    | Apple.Disclosure_indicator -> 1
   ;;
 
   let clear_row_events view =
@@ -376,33 +1270,19 @@ module Backend = struct
     !next_event_id
   ;;
 
-  let set_list_row
+  let refresh_list_row_callbacks
     view
-    ~title
-    ~subtitle
-    ~trailing_text
-    ~title_strikethrough
+    ~on_click
     ~(leading_button : Apple.rendered_row_leading_button option)
     ~(swipe_actions : Apple.rendered_row_action list)
+    ~(menu_actions : Apple.rendered_row_action list)
     =
+    set_on_click view on_click;
     clear_row_events view;
-    set_native_text view.native title;
-    set_native_list_row_subtitle view.native subtitle;
-    set_native_list_row_trailing_text view.native trailing_text;
-    set_native_list_row_title_strikethrough view.native title_strikethrough;
     (match leading_button with
-     | None ->
-       set_native_list_row_leading view.native None None false;
-       set_native_list_row_leading_accessibility view.native "";
-       set_native_list_row_leading_event view.native no_event
+     | None -> set_native_list_row_leading_event view.native no_event
      | Some leading ->
        let event_id = install_row_event view leading.Apple.on_click in
-       set_native_list_row_leading
-         view.native
-         (Some leading.system_image)
-         leading.selected_system_image
-         leading.selected;
-       set_native_list_row_leading_accessibility view.native leading.accessibility_label;
        set_native_list_row_leading_event view.native event_id);
     clear_native_list_row_actions view.native;
     List.iter swipe_actions ~f:(fun action ->
@@ -412,7 +1292,60 @@ module Backend = struct
         action.title
         action.system_image
         (style_id action.style)
+        event_id);
+    clear_native_list_row_menu_actions view.native;
+    List.iter menu_actions ~f:(fun action ->
+      let event_id = install_row_event view action.Apple.on_click in
+      append_native_list_row_menu_action
+        view.native
+        action.title
+        action.system_image
+        (style_id action.style)
         event_id)
+  ;;
+
+  let set_list_row
+    view
+    ~title
+    ~subtitle
+    ~trailing_text
+    ~leading_system_image
+    ~preview_image_path
+    ~content_style
+    ~accessory
+    ~title_strikethrough
+    ~(leading_button : Apple.rendered_row_leading_button option)
+    ~(swipe_actions : Apple.rendered_row_action list)
+    ~(menu_actions : Apple.rendered_row_action list)
+    =
+    clear_row_events view;
+    set_native_text view.native title;
+    set_native_list_row_subtitle view.native subtitle;
+    set_native_list_row_trailing_text view.native trailing_text;
+    set_native_list_row_content_style
+      view.native
+      (list_row_content_style_id content_style);
+    set_native_list_row_accessory view.native (list_row_accessory_id accessory);
+    set_native_list_row_leading_system_image view.native leading_system_image;
+    set_native_list_row_preview_image_path view.native preview_image_path;
+    set_native_list_row_title_strikethrough view.native title_strikethrough;
+    (match leading_button with
+     | None ->
+       set_native_list_row_leading view.native None None false;
+       set_native_list_row_leading_accessibility view.native ""
+     | Some leading ->
+       set_native_list_row_leading
+         view.native
+         (Some leading.system_image)
+         leading.selected_system_image
+         leading.selected;
+       set_native_list_row_leading_accessibility view.native leading.accessibility_label);
+    refresh_list_row_callbacks
+      view
+      ~on_click:None
+      ~leading_button
+      ~swipe_actions
+      ~menu_actions
   ;;
 
   let install_searchable view ~schedule_event ~text ~on_change =
@@ -431,7 +1364,14 @@ module Backend = struct
     clear_native_searchable view.native
   ;;
 
-  let install_sheet view ~schedule_event ~is_presented ~content ~on_dismiss =
+  let detent_id_and_value = function
+    | Apple.Medium -> 0, 0.
+    | Apple.Large -> 1, 0.
+    | Apple.Fraction fraction -> 2, fraction
+    | Apple.Height height -> 3, height
+  ;;
+
+  let install_sheet view ~schedule_event ~is_presented ~content ~detents ~on_dismiss =
     let dismiss_event_id =
       match on_dismiss with
       | None ->
@@ -451,41 +1391,298 @@ module Backend = struct
       view.native
       (Option.map content ~f:(fun content -> content.native))
       is_presented
-      dismiss_event_id
+      dismiss_event_id;
+    let detents = List.map detents ~f:detent_id_and_value in
+    set_native_sheet_detents
+      view.native
+      (Array.of_list (List.map detents ~f:fst))
+      (Array.of_list (List.map detents ~f:snd))
   ;;
 
   let clear_sheet view =
     clear_handler view.sheet_dismiss_event_id;
     view.sheet_dismiss_event_id <- None;
-    set_native_sheet view.native None false no_event
+    set_native_sheet view.native None false no_event;
+    set_native_sheet_detents view.native [||] [||]
+  ;;
+
+  let install_popover view ~schedule_event ~is_presented ~content ~on_dismiss =
+    let dismiss_event_id =
+      match on_dismiss with
+      | None ->
+        clear_handler view.popover_dismiss_event_id;
+        view.popover_dismiss_event_id <- None;
+        no_event
+      | Some on_dismiss ->
+        let event_id =
+          install_handler
+            view.popover_dismiss_event_id
+            (Click (fun () -> schedule_event on_dismiss))
+        in
+        view.popover_dismiss_event_id <- Some event_id;
+        event_id
+    in
+    set_native_popover
+      view.native
+      (Option.map content ~f:(fun content -> content.native))
+      is_presented
+      dismiss_event_id
+  ;;
+
+  let clear_popover view =
+    clear_handler view.popover_dismiss_event_id;
+    view.popover_dismiss_event_id <- None;
+    set_native_popover view.native None false no_event
+  ;;
+
+  let set_safe_area_inset_bottom view content =
+    set_native_safe_area_inset_bottom
+      view.native
+      (Option.map content ~f:(fun content -> content.native))
+  ;;
+
+  let alert_role_id = function
+    | Apple.Alert_default -> 0
+    | Alert_cancel -> 1
+    | Alert_destructive -> 2
+  ;;
+
+  let clear_alert_events view =
+    List.iter view.alert_event_ids ~f:(Hashtbl.remove event_handlers);
+    view.alert_event_ids <- []
+  ;;
+
+  let install_alert
+    view
+    ~schedule_event
+    ~is_presented
+    ~title
+    ~message
+    ~text
+    ~placeholder
+    ~on_text_change
+    ~actions
+    ~on_dismiss
+    =
+    clear_alert_events view;
+    let install_click eff =
+      let event_id = install_handler None (Click (fun () -> schedule_event eff)) in
+      view.alert_event_ids <- event_id :: view.alert_event_ids;
+      event_id
+    in
+    let dismiss_event_id =
+      match on_dismiss with
+      | None -> no_event
+      | Some on_dismiss -> install_click on_dismiss
+    in
+    let text_event_id =
+      match text, on_text_change with
+      | Some _, Some on_text_change ->
+        let event_id =
+          install_handler
+            None
+            (Change (fun text -> schedule_event (on_text_change text)))
+        in
+        view.alert_event_ids <- event_id :: view.alert_event_ids;
+        event_id
+      | _ -> no_event
+    in
+    set_native_alert view.native is_presented dismiss_event_id (Some title) message;
+    set_native_alert_text_field view.native text placeholder text_event_id;
+    clear_native_alert_actions view.native;
+    List.iter actions ~f:(fun (action : Apple.alert_action) ->
+      append_native_alert_action
+        view.native
+        action.id
+        action.title
+        (alert_role_id action.role)
+        action.is_enabled
+        (install_click action.on_click))
+  ;;
+
+  let clear_alert view =
+    clear_alert_events view;
+    set_native_alert view.native false no_event None None;
+    set_native_alert_text_field view.native None None no_event;
+    clear_native_alert_actions view.native
+  ;;
+
+  let install_confirmation_dialog
+    view
+    ~schedule_event
+    ~is_presented
+    ~title
+    ~message
+    ~actions
+    ~on_dismiss
+    =
+    List.iter view.confirmation_dialog_event_ids ~f:(Hashtbl.remove event_handlers);
+    view.confirmation_dialog_event_ids <- [];
+    let install_click eff =
+      let event_id = install_handler None (Click (fun () -> schedule_event eff)) in
+      view.confirmation_dialog_event_ids <- event_id :: view.confirmation_dialog_event_ids;
+      event_id
+    in
+    let dismiss_event_id =
+      match on_dismiss with
+      | None -> no_event
+      | Some on_dismiss -> install_click on_dismiss
+    in
+    set_native_confirmation_dialog
+      view.native
+      is_presented
+      dismiss_event_id
+      (Some title)
+      message;
+    clear_native_confirmation_dialog_actions view.native;
+    List.iter actions ~f:(fun (action : Apple.alert_action) ->
+      append_native_confirmation_dialog_action
+        view.native
+        action.id
+        action.title
+        (alert_role_id action.role)
+        action.is_enabled
+        (install_click action.on_click))
+  ;;
+
+  let clear_confirmation_dialog view =
+    List.iter view.confirmation_dialog_event_ids ~f:(Hashtbl.remove event_handlers);
+    view.confirmation_dialog_event_ids <- [];
+    set_native_confirmation_dialog view.native false no_event None None;
+    clear_native_confirmation_dialog_actions view.native
+  ;;
+
+  let install_toolbar view ~schedule_event items =
+    List.iter view.toolbar_event_ids ~f:(fun event_id -> clear_handler (Some event_id));
+    view.toolbar_event_ids <- [];
+    clear_native_toolbar view.native;
+    List.iter items ~f:(fun (item : Apple.toolbar_item) ->
+      let event_id = install_handler None (Click (fun () -> schedule_event item.on_click)) in
+      view.toolbar_event_ids <- event_id :: view.toolbar_event_ids;
+      append_native_toolbar_item
+        view.native
+        item.id
+        item.title
+        item.system_image
+        item.is_title_visible
+        item.is_enabled
+        event_id;
+      List.iter item.menu_actions ~f:(fun action ->
+        let event_id =
+          install_handler None (Click (fun () -> schedule_event action.on_click))
+        in
+        view.toolbar_event_ids <- event_id :: view.toolbar_event_ids;
+        append_native_toolbar_menu_action
+          view.native
+          item.id
+          action.title
+          action.system_image
+          (style_id action.style)
+          event_id
+          (Option.map action.file_export ~f:(fun export -> export.filename))
+          (Option.map action.file_export ~f:(fun export -> export.content_type))
+          (Option.map action.file_export ~f:(fun export -> export.content))))
+  ;;
+
+  let clear_toolbar view =
+    List.iter view.toolbar_event_ids ~f:(fun event_id -> clear_handler (Some event_id));
+    view.toolbar_event_ids <- [];
+    clear_native_toolbar view.native
   ;;
 
   let set_modifiers view ~schedule_event modifiers =
     let saw_searchable = ref false in
     let saw_sheet = ref false in
+    let saw_popover = ref false in
+    let saw_confirmation_dialog = ref false in
+    let saw_safe_area_inset_bottom = ref false in
+    let saw_alert = ref false in
+    let saw_toolbar = ref false in
     let saw_padding = ref false in
+    let saw_regular_material_panel = ref false in
     let saw_frame = ref false in
+    let saw_navigation_title = ref false in
+    let saw_tap_action = ref false in
     List.iter modifiers ~f:(function
       | Apple.Rendered_searchable { text; on_change } ->
         saw_searchable := true;
         install_searchable view ~schedule_event ~text ~on_change
-      | Apple.Rendered_sheet { is_presented; content; on_dismiss } ->
+      | Apple.Rendered_sheet { is_presented; content; detents; on_dismiss } ->
         saw_sheet := true;
-        install_sheet view ~schedule_event ~is_presented ~content ~on_dismiss
+        install_sheet view ~schedule_event ~is_presented ~content ~detents ~on_dismiss
+      | Apple.Rendered_popover { is_presented; content; on_dismiss } ->
+        saw_popover := true;
+        install_popover view ~schedule_event ~is_presented ~content ~on_dismiss
+      | Apple.Rendered_confirmation_dialog
+          { is_presented; title; message; actions; on_dismiss } ->
+        saw_confirmation_dialog := true;
+        install_confirmation_dialog
+          view
+          ~schedule_event
+          ~is_presented
+          ~title
+          ~message
+          ~actions
+          ~on_dismiss
+      | Apple.Rendered_safe_area_inset_bottom { content } ->
+        saw_safe_area_inset_bottom := true;
+        set_safe_area_inset_bottom view (Some content)
+      | Apple.Rendered_alert
+          { is_presented
+          ; title
+          ; message
+          ; text
+          ; placeholder
+          ; on_text_change
+          ; actions
+          ; on_dismiss
+          } ->
+        saw_alert := true;
+        install_alert
+          view
+          ~schedule_event
+          ~is_presented
+          ~title
+          ~message
+          ~text
+          ~placeholder
+          ~on_text_change
+          ~actions
+          ~on_dismiss
       | Apple.Rendered_padding { top; leading; bottom; trailing } ->
         saw_padding := true;
         set_native_padding view.native top leading bottom trailing
+      | Apple.Rendered_regular_material_panel { corner_radius } ->
+        saw_regular_material_panel := true;
+        set_native_regular_material_panel view.native corner_radius
       | Apple.Rendered_frame { width; height } ->
         saw_frame := true;
         set_native_frame
           view.native
           (Option.value width ~default:(-1.))
           (Option.value height ~default:(-1.))
-      | Apple.Rendered_toolbar _ -> ());
+      | Apple.Rendered_navigation_title title ->
+        saw_navigation_title := true;
+        set_native_navigation_title view.native (Some title)
+      | Apple.Rendered_toolbar items ->
+        saw_toolbar := true;
+        install_toolbar view ~schedule_event items
+      | Apple.Rendered_tap_action { on_click } ->
+        saw_tap_action := true;
+        set_tap_action view (Some (fun () -> schedule_event on_click)));
     if not !saw_searchable then clear_searchable view;
     if not !saw_sheet then clear_sheet view;
+    if not !saw_popover then clear_popover view;
+    if not !saw_confirmation_dialog then clear_confirmation_dialog view;
+    if not !saw_safe_area_inset_bottom then set_safe_area_inset_bottom view None;
+    if not !saw_alert then clear_alert view;
+    if not !saw_toolbar then clear_toolbar view;
     if not !saw_padding then set_native_padding view.native (-1.) (-1.) (-1.) (-1.);
-    if not !saw_frame then set_native_frame view.native (-1.) (-1.)
+    if not !saw_regular_material_panel
+    then set_native_regular_material_panel view.native (-1.);
+    if not !saw_frame then set_native_frame view.native (-1.) (-1.);
+    if not !saw_navigation_title then set_native_navigation_title view.native None;
+    if not !saw_tap_action then set_tap_action view None
   ;;
 end
 

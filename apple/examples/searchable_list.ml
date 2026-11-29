@@ -4,7 +4,7 @@ module Apple = Bonsai_apple
 
 let all_items = [ "Today"; "Tasks"; "Settings"; "Archive"; "Projects" ]
 
-let component graph =
+let component (local_ graph) =
   let open Bonsai.Let_syntax in
   let query, set_query = Bonsai.state "" graph in
   let%arr query and set_query in
