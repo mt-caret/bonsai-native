@@ -91,3 +91,30 @@ Java_com_logseq_bonsaiandroid_BonsaiAndroidNative_dispatchChangeNative(
   (void)result;
   CAMLreturn0;
 }
+
+/* The window's insets (dp; start/end in the layout direction) for every app's
+   Bonsai_native.window_insets. */
+JNIEXPORT void JNICALL
+Java_com_logseq_bonsaiandroid_BonsaiAndroidNative_setWindowInsetsNative(
+    JNIEnv *env,
+    jobject self,
+    jfloat top,
+    jfloat start,
+    jfloat bottom,
+    jfloat end) {
+  (void)env;
+  (void)self;
+  ensure_ocaml_runtime();
+  CAMLparam0();
+  /* rooted: each caml_copy_double may collect while the others are live */
+  CAMLlocalN(args, 4);
+  const value *callback = caml_named_value("bonsai_android_set_window_insets");
+  if (callback == NULL) CAMLreturn0;
+
+  args[0] = caml_copy_double(top);
+  args[1] = caml_copy_double(start);
+  args[2] = caml_copy_double(bottom);
+  args[3] = caml_copy_double(end);
+  caml_callbackN(*callback, 4, args);
+  CAMLreturn0;
+}

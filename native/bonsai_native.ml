@@ -22,6 +22,11 @@ type toolbar_item =
   ; on_click : unit Effect.t
   }
 
+type tab =
+  { title : string
+  ; on_select : unit Effect.t
+  }
+
 type node =
   | Text of string
   | Button of
@@ -46,6 +51,10 @@ type node =
   | Custom_view of
       { key : string option
       ; kind : string
+      }
+  | Tab_row of
+      { selected : int
+      ; tabs : tab list
       }
   | Modified of modifier * node
 
@@ -103,6 +112,21 @@ let toolbar items node = Modified (Toolbar items, node)
 let sheet ~is_presented ~content ?on_dismiss node =
   Modified (Sheet { is_presented; content; on_dismiss }, node)
 ;;
+
+let tab ~title ~on_select = { title; on_select }
+let tab_row ~selected tabs = Tab_row { selected; tabs }
+
+(* One variable for the process, not a [Bonsai.Dynamic_scope] per app: setting a
+   scope runs the component through Bonsai's [isolated], which turns an exception
+   raised while the graph is built into one raised by the first stabilization, so
+   a component that fails at creation would leave Incremental unusable for every
+   app instead of failing its own creation. *)
+let window_insets_var =
+  Bonsai.Expert.Var.create { top = 0.; start = 0.; bottom = 0.; end_ = 0. }
+;;
+
+let window_insets (local_ (_ : Bonsai.graph)) = Bonsai.Expert.Var.value window_insets_var
+let set_window_insets insets = Bonsai.Expert.Var.set window_insets_var insets
 
 module Bridge = struct
   type event_handler =
@@ -228,6 +252,21 @@ module Bridge = struct
           [ field "type" (string "customView")
           ; field "kind" (string kind)
           ; field "key" (Option.value_map key ~default:"null" ~f:string)
+          ; modifier_field
+          ]
+      | Tab_row { selected; tabs } ->
+        object_
+          [ field "type" (string "tabRow")
+          ; field "selected" (Int.to_string selected)
+          ; field
+              "tabs"
+              (array
+                 (List.map tabs ~f:(fun { title; on_select } ->
+                    let event_id = register (Click on_select) in
+                    object_
+                      [ field "title" (string title)
+                      ; field "eventId" (Int.to_string event_id)
+                      ])))
           ; modifier_field
           ]
       | Modified _ -> assert false
